@@ -16,6 +16,59 @@ backend_path = project_root / "backend"
 outputs_dir = project_root / "outputs"
 sys.path.insert(0, str(backend_path))
 
+def probe_video_metadata(video_path, cap_fps: float, cap_total_frames: int):
+    """Sanity-check OpenCV FPS/frame count; fall back to ffprobe for VFR/1000-fps containers."""
+    bad_fps = (not cap_fps) or np.isnan(cap_fps) or cap_fps <= 0 or cap_fps > 120
+    if not bad_fps:
+        return float(cap_fps), int(cap_total_frames), False
+
+    real_fps = None
+    real_total = 0
+    ffprobe = shutil.which("ffprobe")
+    if ffprobe and isinstance(video_path, str):
+        cmd = [
+            ffprobe, "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=avg_frame_rate,r_frame_rate,duration,nb_frames",
+            "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1", video_path
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode == 0:
+            kv = {}
+            for line in res.stdout.splitlines():
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    kv[k.strip()] = v.strip()
+            for key in ("avg_frame_rate", "r_frame_rate"):
+                rate = kv.get(key, "")
+                if "/" in rate:
+                    num, den = rate.split("/", 1)
+                    try:
+                        n_val, d_val = float(num), float(den)
+                        if d_val > 0:
+                            cand = n_val / d_val
+                            if 1.0 <= cand <= 120.0:
+                                real_fps = cand
+                                break
+                    except ValueError:
+                        pass
+            nb = kv.get("nb_frames", "")
+            if nb.isdigit() and int(nb) > 0:
+                real_total = int(nb)
+            elif real_fps:
+                dur_str = kv.get("duration", "")
+                try:
+                    dur = float(dur_str)
+                    if dur > 0:
+                        real_total = int(round(dur * real_fps))
+                except ValueError:
+                    pass
+
+    if real_fps is None:
+        real_fps = 30.0
+    return float(real_fps), int(real_total), True
+
+
 def transcode_to_h264(input_path: Path) -> Path:
     """Re-encode OpenCV mp4v output to browser-playable H.264 MP4 when ffmpeg is available."""
     ffmpeg = shutil.which("ffmpeg")
@@ -82,6 +135,14 @@ l2_y2 = st.sidebar.number_input("L2 End Y", 0, 2160, 500)
 st.sidebar.subheader("🧠 AI Settings")
 confidence = st.sidebar.slider("Confidence", 0.1, 1.0, 0.3, 0.05)
 enable_tracking = st.sidebar.checkbox("Enable Tracking", value=True)
+frame_step = st.sidebar.slider(
+    "Process every Nth frame", 1, 10, 2,
+    help="2 = twice as fast on CPU; 1 = process every frame."
+)
+show_live_preview = st.sidebar.checkbox("Show live detection preview", value=True)
+preview_interval = st.sidebar.slider(
+    "Live preview update every N processed frames", 1, 15, 3
+)
 
 # 4. Speed Settings
 st.sidebar.subheader("🚀 Speed Settings")
@@ -145,22 +206,27 @@ with col1:
                         st.stop()
                     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
                     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-                    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-                    fps = cap.get(cv2.CAP_PROP_FPS)
-                    if not fps or fps <= 0 or np.isnan(fps):
-                        fps = 30.0
-                        st.warning("Could not read video FPS; defaulting to 30.0 FPS.")
+                    raw_total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                    raw_fps = cap.get(cv2.CAP_PROP_FPS)
+                    fps, total_frames, used_fallback = probe_video_metadata(video_path, raw_fps, raw_total_frames)
+                    if used_fallback:
+                        st.warning(
+                            f"OpenCV reported unusual metadata ({raw_fps:.1f} FPS / {raw_total_frames} frames). "
+                            f"Using {fps:.2f} FPS" + (f" (~{total_frames} frames)." if total_frames > 0 else ".")
+                        )
+
+                    effective_fps = fps / frame_step
                     
-                    # 4. Setup Speed
+                    # 4. Setup Speed (use effective_fps so speed stays accurate when skipping frames)
                     speed_est = None
                     if enable_speed:
-                        speed_est = SpeedEstimator(fps, pixels_per_meter, speed_limit)
+                        speed_est = SpeedEstimator(effective_fps, pixels_per_meter, speed_limit)
                     
                     # 5. Prepare Output
                     outputs_dir.mkdir(parents=True, exist_ok=True)
                     output_path = outputs_dir / f"processed_{int(time.time())}.mp4"
                     fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-                    out = cv2.VideoWriter(str(output_path), fourcc, fps, (width, height))
+                    out = cv2.VideoWriter(str(output_path), fourcc, effective_fps, (width, height))
                     if not out.isOpened():
                         cap.release()
                         st.error("Could not create output video file.")
@@ -169,17 +235,26 @@ with col1:
                     # 6. Process Loop
                     progress_bar = st.progress(0)
                     status_text = st.empty()
+                    preview_placeholder = st.empty()
+                    raw_frame_idx = 0
                     frame_count = 0
-                    stats_update_interval = 10
+                    stats_update_interval = 5
                     full_counts = counter.get_counts()
                     
                     # Placeholder for live stats
                     stats_placeholder = col2.empty()
 
                     while cap.isOpened():
+                        if frame_step > 1 and (raw_frame_idx % frame_step != 0):
+                            if not cap.grab():
+                                break
+                            raw_frame_idx += 1
+                            continue
+
                         ret, frame = cap.read()
                         if not ret:
                             break
+                        raw_frame_idx += 1
 
                         # AI Detection
                         detections = detector.detect(frame, track=enable_tracking)
@@ -203,13 +278,23 @@ with col1:
                         # Update UI Progress
                         frame_count += 1
                         if total_frames > 0:
-                            progress_bar.progress(min(frame_count / total_frames, 1.0))
+                            progress_bar.progress(min(raw_frame_idx / total_frames, 1.0))
+
+                        # Live detection preview
+                        if show_live_preview and (frame_count == 1 or frame_count % preview_interval == 0):
+                            preview_rgb = cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB)
+                            preview_placeholder.image(
+                                preview_rgb,
+                                caption=f"Live Detection — Processed {frame_count} (source frame {raw_frame_idx})",
+                                use_column_width=True,
+                            )
                         
-                        # Update live stats every N frames instead of every frame
-                        if frame_count % stats_update_interval == 0 or (total_frames > 0 and frame_count == total_frames):
+                        # Update live stats every N processed frames
+                        if frame_count == 1 or frame_count % stats_update_interval == 0 or (total_frames > 0 and raw_frame_idx >= total_frames):
                             with stats_placeholder.container():
                                 st.subheader("📊 Live Statistics")
-                                st.caption(f"Frame {frame_count}" + (f" / {total_frames}" if total_frames > 0 else "") + f" • {fps:.2f} FPS")
+                                frame_label = f"Source {raw_frame_idx}" + (f" / ~{total_frames}" if total_frames > 0 else "")
+                                st.caption(f"{frame_label} • Processed {frame_count} • {fps:.2f} FPS (every {frame_step}f)")
                                 
                                 # Line 1 Stats
                                 st.markdown("### ⬅️ Line 1 (Left)")
@@ -232,6 +317,7 @@ with col1:
                     # Cleanup
                     cap.release()
                     out.release()
+                    preview_placeholder.empty()
 
                     if frame_count == 0:
                         output_path.unlink(missing_ok=True)
