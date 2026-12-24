@@ -6,8 +6,9 @@ import streamlit as st
 import sys
 from pathlib import Path
 
-# Add backend to path
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+# Add project root to path
+project_root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(project_root))
 
 # Page configuration
 st.set_page_config(
@@ -17,243 +18,275 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Custom CSS for better UI
+# Clean, minimal single-file CSS (works smoothly in Streamlit dark & light themes)
 st.markdown("""
 <style>
-    .main-header {
-        font-size: 3rem;
-        font-weight: bold;
-        text-align: center;
-        color: #1f77b4;
-        margin-bottom: 2rem;
+    .block-container {
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+        max-width: 1180px;
     }
-    .feature-card {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        padding: 2rem;
+    .hero {
+        padding: 2rem 2.2rem;
+        border-radius: 16px;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        background: linear-gradient(135deg, rgba(30, 58, 138, 0.35), rgba(15, 23, 42, 0.55));
+        margin-bottom: 1.75rem;
+    }
+    .hero-title {
+        font-size: 2.35rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        margin: 0 0 0.45rem 0;
+        line-height: 1.15;
+    }
+    .hero-sub {
+        font-size: 1.02rem;
+        opacity: 0.85;
+        margin: 0;
+        max-width: 680px;
+    }
+    .section-label {
+        font-size: 0.78rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        opacity: 0.65;
+        margin: 1.25rem 0 0.75rem 0;
+    }
+    .module-card {
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 14px;
+        padding: 1.25rem 1.25rem 1rem 1.25rem;
+        background: rgba(148, 163, 184, 0.06);
+        min-height: 175px;
+        transition: border-color 0.2s ease, transform 0.2s ease;
+        margin-bottom: 0.6rem;
+    }
+    .module-card:hover {
+        border-color: rgba(96, 165, 250, 0.55);
+        transform: translateY(-2px);
+    }
+    .module-card.muted {
+        opacity: 0.68;
+    }
+    .module-card.muted:hover {
+        border-color: rgba(148, 163, 184, 0.28);
+        transform: none;
+    }
+    .module-title {
+        font-size: 1.15rem;
+        font-weight: 600;
+        margin: 0.35rem 0 0.45rem 0;
+    }
+    .module-desc {
+        font-size: 0.9rem;
+        opacity: 0.82;
+        line-height: 1.48;
+        margin: 0;
+    }
+    .badge {
+        display: inline-block;
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 0.18rem 0.58rem;
+        border-radius: 999px;
+        letter-spacing: 0.03em;
+    }
+    .badge-ok {
+        background: rgba(34, 197, 94, 0.18);
+        color: #4ade80;
+        border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+    .badge-exp {
+        background: rgba(245, 158, 11, 0.18);
+        color: #fbbf24;
+        border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .badge-soon {
+        background: rgba(148, 163, 184, 0.16);
+        color: #cbd5e1;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+    .status-tile {
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        border-radius: 12px;
+        padding: 1rem 1.1rem;
+        background: rgba(148, 163, 184, 0.05);
+    }
+    .status-label {
+        font-size: 0.78rem;
+        opacity: 0.7;
+        margin-bottom: 0.25rem;
+    }
+    .status-value {
+        font-size: 1.35rem;
+        font-weight: 700;
+        margin: 0;
+    }
+    div.stButton > button {
         border-radius: 10px;
-        color: white;
-        margin: 1rem 0;
+        font-weight: 600;
+        transition: transform 0.15s ease, border-color 0.15s ease;
     }
-    .stat-box {
-        background: #f0f2f6;
-        padding: 1rem;
-        border-radius: 5px;
+    div.stButton > button:hover:not(:disabled) {
+        transform: translateY(-1px);
+    }
+    .footer-note {
         text-align: center;
+        font-size: 0.85rem;
+        opacity: 0.6;
+        padding-top: 1.25rem;
     }
 </style>
 """, unsafe_allow_html=True)
 
-# Main header
-st.markdown('<div class="main-header">🚦 Traffic AI Platform</div>', unsafe_allow_html=True)
-
+# Hero header
 st.markdown("""
-<div style="text-align: center; font-size: 1.2rem; color: #666; margin-bottom: 3rem;">
-    Enterprise-Grade Computer Vision System for Traffic Management
+<div class="hero">
+    <div class="hero-title">🚦 Traffic AI Platform</div>
+    <p class="hero-sub">
+        Computer vision workspace for YOLOv8 vehicle tracking and line counting,
+        rule-based license plate OCR, and color/shape traffic sign detection.
+    </p>
 </div>
 """, unsafe_allow_html=True)
 
-# Feature overview
-st.header("🎯 Available Modules")
-
-col1, col2, col3 = st.columns(3)
-
-with col1:
-    st.markdown("""
-    ### 🚗 Vehicle Analytics
-    - Real-time vehicle counting
-    - Speed estimation & enforcement
-    - Multi-lane tracking
-    - Vehicle classification
-    - Violation detection
-    """)
-    if st.button("Launch Vehicle Analytics", use_container_width=True):
-        st.switch_page("pages/1_Vehicle_Analytics.py")
-
-with col2:
-    st.markdown("""
-    ### 🔢 ANPR System
-    - License plate detection
-    - OCR text recognition
-    - Blacklist/whitelist checking
-    - Stolen vehicle alerts
-    - Access control integration
-    """)
-    if st.button("Launch ANPR System", use_container_width=True):
-        st.switch_page("pages/2_ANPR.py")
-
-with col3:
-    st.markdown("""
-    ### 🚦 Traffic Signs
-    - Sign detection & classification
-    - Speed limit recognition
-    - Warning sign identification
-    - Auto speed limit updates
-    - Compliance monitoring
-    """)
-    if st.button("Launch Sign Detection", use_container_width=True):
-        st.switch_page("pages/3_Traffic_Signs.py")
-
-st.markdown("---")
-
-col4, col5, col6 = st.columns(3)
-
-with col4:
-    st.markdown("""
-    ### 🅿️ Parking Monitor
-    - Spot occupancy tracking
-    - Duration monitoring
-    - Overstay detection
-    - Revenue analytics
-    - Availability heatmaps
-    """)
-    if st.button("Launch Parking Monitor", use_container_width=True, disabled=True):
-        st.info("Coming Soon!")
-
-with col5:
-    st.markdown("""
-    ### 🚨 Violations
-    - Red light running
-    - Stop sign violations
-    - Wrong-way detection
-    - Evidence capture
-    - Report generation
-    """)
-    if st.button("Launch Violation System", use_container_width=True, disabled=True):
-        st.info("Coming Soon!")
-
-with col6:
-    st.markdown("""
-    ### 📊 Analytics Dashboard
-    - Historical trends
-    - Traffic flow analysis
-    - Peak hour detection
-    - Predictive insights
-    - Export reports
-    """)
-    if st.button("Launch Analytics", use_container_width=True, disabled=True):
-        st.info("Coming Soon!")
-
-st.markdown("---")
-
-# Quick stats (real status from workspace)
-st.header("📈 System Status")
-
-project_root = Path(__file__).resolve().parents[2]
+# Gather real workspace status
 outputs_dir = project_root / "outputs"
 model_path = project_root / "ml_models" / "yolov8n.pt"
 processed_videos = len(list(outputs_dir.glob("*.mp4"))) if outputs_dir.exists() else 0
 processed_csvs = len(list(outputs_dir.glob("*.csv"))) if outputs_dir.exists() else 0
+if model_path.exists() and model_path.stat().st_size > 0:
+    model_status = f"Ready ({model_path.stat().st_size / (1024 * 1024):.1f} MB)"
+else:
+    model_status = "Missing"
+
 try:
     import torch
     compute_device = "CUDA GPU" if torch.cuda.is_available() else "CPU"
 except Exception:
     compute_device = "Unknown"
 
-metric_col1, metric_col2, metric_col3, metric_col4 = st.columns(4)
+# Live system status row
+st.markdown('<div class="section-label">System Status</div>', unsafe_allow_html=True)
+s1, s2, s3, s4 = st.columns(4)
+for col, label, value in [
+    (s1, "Processed Videos (outputs/)", str(processed_videos)),
+    (s2, "CSV Reports (outputs/)", str(processed_csvs)),
+    (s3, "YOLOv8n Weights", model_status),
+    (s4, "Compute Device", compute_device),
+]:
+    with col:
+        st.markdown(
+            f'<div class="status-tile"><div class="status-label">{label}</div>'
+            f'<div class="status-value">{value}</div></div>',
+            unsafe_allow_html=True,
+        )
 
-with metric_col1:
-    st.metric("Processed Videos (outputs/)", str(processed_videos))
+# Active modules
+st.markdown('<div class="section-label">Active Modules</div>', unsafe_allow_html=True)
+c1, c2, c3 = st.columns(3, gap="medium")
 
-with metric_col2:
-    st.metric("CSV Reports (outputs/)", str(processed_csvs))
+with c1:
+    st.markdown("""
+    <div class="module-card">
+        <span class="badge badge-ok">Working</span>
+        <div class="module-title">🚗 Vehicle Analytics</div>
+        <p class="module-desc">
+            YOLOv8n detection &amp; BoT-SORT tracking, line-crossing counts,
+            uncalibrated speed estimates, live preview, H.264 output, and CSV exports.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+    if st.button("Open Vehicle Analytics", type="primary", use_container_width=True):
+        st.switch_page("pages/1_Vehicle_Analytics.py")
 
-with metric_col3:
-    if model_path.exists() and model_path.stat().st_size > 0:
-        size_mb = model_path.stat().st_size / (1024 * 1024)
-        st.metric("YOLOv8n Weights", f"Ready ({size_mb:.1f} MB)")
-    else:
-        st.metric("YOLOv8n Weights", "Missing")
+with c2:
+    st.markdown("""
+    <div class="module-card">
+        <span class="badge badge-exp">Experimental</span>
+        <div class="module-title">🔢 ANPR System</div>
+        <p class="module-desc">
+            Multi-color &amp; edge plate candidate finder with EasyOCR,
+            position-aware digit fixes, blacklist alerts, and image/video CSV export.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+    if st.button("Open ANPR System", use_container_width=True):
+        st.switch_page("pages/2_ANPR.py")
 
-with metric_col4:
-    st.metric("Compute Device", compute_device)
+with c3:
+    st.markdown("""
+    <div class="module-card">
+        <span class="badge badge-exp">Experimental</span>
+        <div class="module-title">🛑 Traffic Signs</div>
+        <p class="module-desc">
+            HSV color &amp; contour shape detector for stop, yield, warning,
+            and unclassified red-circle signs on images or sampled video frames.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+    if st.button("Open Traffic Signs", use_container_width=True):
+        st.switch_page("pages/3_Traffic_Signs.py")
+
+# Planned modules
+st.markdown('<div class="section-label">Planned Modules</div>', unsafe_allow_html=True)
+p1, p2, p3 = st.columns(3, gap="medium")
+
+with p1:
+    st.markdown("""
+    <div class="module-card muted">
+        <span class="badge badge-soon">Coming Soon</span>
+        <div class="module-title">🅿️ Parking Monitor</div>
+        <p class="module-desc">
+            Spot occupancy detection and duration tracking (placeholder page only).
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.button("Coming Soon", key="btn_parking", use_container_width=True, disabled=True)
+
+with p2:
+    st.markdown("""
+    <div class="module-card muted">
+        <span class="badge badge-soon">Coming Soon</span>
+        <div class="module-title">🚨 Violations</div>
+        <p class="module-desc">
+            Red-light and stop-sign violation capture (placeholder page only).
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.button("Coming Soon", key="btn_violations", use_container_width=True, disabled=True)
+
+with p3:
+    st.markdown("""
+    <div class="module-card muted">
+        <span class="badge badge-soon">Coming Soon</span>
+        <div class="module-title">📊 Analytics Dashboard</div>
+        <p class="module-desc">
+            Historical trends and summary charts (placeholder page only).
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.button("Coming Soon", key="btn_analytics", use_container_width=True, disabled=True)
 
 st.markdown("---")
 
-# Getting started guide
-with st.expander("📖 Getting Started Guide"):
-    st.markdown("""
-    ## How to Use This Platform
-    
-    ### 1. Choose Your Module
-    Select the appropriate module from the buttons above based on your task:
-    - **Vehicle Analytics**: Count vehicles, measure speeds, detect violations
-    - **ANPR**: Recognize license plates for access control or enforcement
-    - **Traffic Signs**: Detect and classify road signs
-    
-    ### 2. Upload Your Video
-    Each module accepts video files in formats:
-    - MP4, MOV, AVI
-    - Recommended: 1080p @ 30fps
-    - Maximum file size: 500MB
-    
-    ### 3. Configure Settings
-    Adjust parameters in the sidebar:
-    - **Confidence**: Detection sensitivity (0.1 - 1.0)
-    - **Speed Calibration**: Pixels per meter for your camera angle
-    - **ROI Mask**: Optional region of interest
-    
-    ### 4. Process & Download
-    - Click "Start Processing"
-    - Monitor progress bar
-    - Download processed video and reports
-    
-    ### 5. Review Results
-    - Watch annotated video
-    - Check CSV reports
-    - Analyze violations
-    
-    ---
-    
-    ## System Requirements
-    - **CPU**: Multi-core recommended for real-time processing
-    - **RAM**: 8GB minimum, 16GB recommended
-    - **GPU**: Optional but significantly improves performance
-    - **Storage**: Depends on video sizes
-    
-    ---
-    
-    ## Tips for Best Results
-    1. **Camera Placement**: Mount camera at 30-45° angle, 4-6 meters high
-    2. **Lighting**: Ensure good lighting for ANPR
-    3. **Resolution**: Higher resolution = better plate recognition
-    4. **Calibration**: Accurately measure your pixels-per-meter for speed estimation
-    5. **Masking**: Use ROI masks to exclude irrelevant areas
-    """)
+info1, info2 = st.columns(2)
+with info1:
+    with st.expander("📖 Quick Start"):
+        st.markdown("""
+        1. Open **Vehicle Analytics**, upload a video (MP4/AVI/MOV/MKV), and adjust line coordinates to match your resolution.
+        2. Use **Process every Nth frame** (`2` or higher) on CPU for faster runs while watching the live preview.
+        3. For **ANPR** and **Traffic Signs**, upload clear close-up images or scan sampled video frames and export results as CSV.
+        """)
 
-# About section
-with st.expander("ℹ️ About This Platform"):
-    st.markdown("""
-    ## Traffic AI Platform v1.0
-    
-    A comprehensive computer vision system for intelligent traffic management.
-    Built with state-of-the-art deep learning models.
-    
-    ### Key Technologies
-    - **Detection**: YOLOv8 (Real-time object detection)
-    - **Tracking**: DeepSORT (Multi-object tracking)
-    - **OCR**: EasyOCR / PaddleOCR (License plate recognition)
-    - **Classification**: Custom CNN models
-    
-    ### Use Cases
-    - Smart city traffic management
-    - Highway toll collection
-    - Parking automation
-    - Speed enforcement
-    - Access control
-    - Security surveillance
-    
-    ### Support
-    For issues or feature requests, please contact support.
-    
-    ---
-    
-    **Developed with ❤️ using Streamlit, OpenCV, and PyTorch**
-    """)
+with info2:
+    with st.expander("ℹ️ Stack & Known Limitations"):
+        st.markdown("""
+        - **Detection & Tracking:** Ultralytics YOLOv8n (`ml_models/yolov8n.pt`) + BoT-SORT (`lapx`)
+        - **OCR:** EasyOCR on CPU (`Pillow<10`); PaddleOCR and Tesseract backends are optional
+        - **Limitations:** Speed values are uncalibrated estimates (no perspective homography); ANPR and sign detection use color/edge heuristics; speed limit number reading is not implemented.
+        """)
 
-# Footer
-st.markdown("---")
-st.markdown("""
-<div style="text-align: center; color: #666; padding: 2rem;">
-    Traffic AI Platform © 2026 | Enterprise Computer Vision Solutions
-</div>
-""", unsafe_allow_html=True)
+st.markdown('<div class="footer-note">Traffic AI Platform • Python &amp; Streamlit</div>', unsafe_allow_html=True)
