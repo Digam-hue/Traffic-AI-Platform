@@ -112,7 +112,7 @@ tests/test_vehicle_detection.py::test_detection_accuracy SKIPPED (Requires test 
 - **Vehicle counting:** YOLOv8n misses small/fast motorcycles and partially occluded vehicles near frame edges or trees.
 - **ANPR:** Heuristic contour/color plate localization only; not evaluated on a real license plate dataset. `ml_models/license_plate_detector.pt` is empty.
 - **Traffic signs:** Color/shape rules produce false positives on similarly colored background objects (e.g., yellow leaves), cannot read speed limit numbers, and do not detect blue/pedestrian/school-zone signs. `ml_models/traffic_sign_classifier.h5` is empty.
-- **Duplicate/older packages:** `requirements.txt` still contains packages used only by the unfinished FastAPI/DB/storage code; none were removed yet until you decide whether to keep the backend scaffolding.
+- **Removed unused backend deps:** Unused FastAPI/worker/storage packages (`psycopg2-binary`, `celery`, `redis`, `boto3`, `minio`, `python-dotenv`, `loguru`, `tqdm`, `PyYAML`, `prometheus-client`, `pytest-cov`) were pruned from `requirements.txt` (any needed as transitive dependencies by `ultralytics` or `easyocr` install automatically).
 - **OpenCV wheel overlap:** `paddleocr==2.7.3` pins `opencv-python==4.6.0.66` while `easyocr==1.7.0` installs `opencv-python-headless==4.11.0.86`; in the current `.venv`, `cv2.__version__` resolves to `4.11.0` and works with `numpy==1.26.4`.
 
 ---
