@@ -6,7 +6,7 @@ A Python and Streamlit computer vision project combining YOLOv8 vehicle tracking
 
 | Vehicle Analytics (annotated frame, plate areas blurred) | ANPR (synthetic plate test) | Traffic Signs (synthetic shape test) |
 |---|---|---|
-| ![Vehicle Analytics Frame](docs/demo/vehicle_analytics_frame.jpg) | ![ANPR Synthetic Demo](docs/demo/anpr_synthetic_demo.jpg) | ![Traffic Signs Synthetic Demo](docs/demo/traffic_signs_synthetic_demo.jpg) |
+| ![Vehicle Analytics Frame](docs/demo/vehicle_analytics_frame.png) | ![ANPR Synthetic Demo](docs/demo/anpr_synthetic_demo.jpg) | ![Traffic Signs Synthetic Demo](docs/demo/traffic_signs_synthetic_demo.jpg) |
 
 *Real plate/bumper regions in the Vehicle Analytics demo media are Gaussian-blurred. ANPR and Traffic Signs screenshots use synthetic inputs because no suitable close-up plate or road-sign footage was available in the sample videos.*
 
