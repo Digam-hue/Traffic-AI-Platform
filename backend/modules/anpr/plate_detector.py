@@ -60,8 +60,20 @@ class PlateDetector:
         try:
             if self.ocr_backend == "easyocr":
                 import easyocr
+                from pathlib import Path
+                import os
                 gpu_available = _use_gpu()
-                self.ocr_reader = easyocr.Reader(['en'], gpu=gpu_available)
+                easyocr_kwargs = {'gpu': gpu_available}
+                default_home_dir = Path.home() / ".EasyOCR"
+                if not default_home_dir.exists() and not os.access(Path.home(), os.W_OK):
+                    fallback_dir = Path(__file__).resolve().parents[3] / "temp" / "easyocr"
+                    model_dir = fallback_dir / "model"
+                    user_net_dir = fallback_dir / "user_network"
+                    model_dir.mkdir(parents=True, exist_ok=True)
+                    user_net_dir.mkdir(parents=True, exist_ok=True)
+                    easyocr_kwargs['model_storage_directory'] = str(model_dir)
+                    easyocr_kwargs['user_network_directory'] = str(user_net_dir)
+                self.ocr_reader = easyocr.Reader(['en'], **easyocr_kwargs)
                 logger.info(f"EasyOCR initialized (gpu={gpu_available})")
             
             elif self.ocr_backend == "paddleocr":
