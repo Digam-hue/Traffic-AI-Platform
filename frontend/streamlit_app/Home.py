@@ -18,125 +18,266 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Clean, minimal single-file CSS (works smoothly in Streamlit dark & light themes)
+# Smooth, recruiter-ready single-file HTML/CSS theme (airy slate-light palette, no stark black)
 st.markdown("""
 <style>
+    /* Global airy canvas */
+    .stApp {
+        background:
+            radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.12), transparent 34%),
+            radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.10), transparent 36%),
+            linear-gradient(180deg, #f6f8fc 0%, #eef2f7 100%);
+        color: #0f172a;
+    }
+
+    /* Soft sidebar instead of harsh dark */
+    section[data-testid="stSidebar"] {
+        background: #ffffff;
+        border-right: 1px solid rgba(15, 23, 42, 0.08);
+    }
+    section[data-testid="stSidebar"] * {
+        color: #1e293b;
+    }
+    section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"]:hover {
+        background: #f1f5f9;
+        border-radius: 10px;
+    }
+
+    /* Top header bar transparent */
+    header[data-testid="stHeader"] {
+        background: rgba(246, 248, 252, 0.72);
+        backdrop-filter: blur(8px);
+    }
+
     .block-container {
-        padding-top: 2rem;
-        padding-bottom: 2rem;
+        padding-top: 2.2rem;
+        padding-bottom: 2.4rem;
         max-width: 1180px;
     }
+
+    /* Hero banner */
     .hero {
-        padding: 2rem 2.2rem;
-        border-radius: 16px;
-        border: 1px solid rgba(148, 163, 184, 0.22);
-        background: linear-gradient(135deg, rgba(30, 58, 138, 0.35), rgba(15, 23, 42, 0.55));
-        margin-bottom: 1.75rem;
+        position: relative;
+        overflow: hidden;
+        padding: 2.3rem 2.5rem;
+        border-radius: 20px;
+        background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 52%, #0891b2 100%);
+        color: #ffffff;
+        box-shadow: 0 18px 40px rgba(30, 58, 95, 0.18);
+        margin-bottom: 1.9rem;
     }
-    .hero-title {
-        font-size: 2.35rem;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        margin: 0 0 0.45rem 0;
-        line-height: 1.15;
-    }
-    .hero-sub {
-        font-size: 1.02rem;
-        opacity: 0.85;
-        margin: 0;
-        max-width: 680px;
-    }
-    .section-label {
-        font-size: 0.78rem;
+    .hero-eyebrow {
+        display: inline-block;
+        font-size: 0.74rem;
         font-weight: 600;
         text-transform: uppercase;
-        letter-spacing: 0.08em;
-        opacity: 0.65;
-        margin: 1.25rem 0 0.75rem 0;
-    }
-    .module-card {
-        border: 1px solid rgba(148, 163, 184, 0.22);
-        border-radius: 14px;
-        padding: 1.25rem 1.25rem 1rem 1.25rem;
-        background: rgba(148, 163, 184, 0.06);
-        min-height: 175px;
-        transition: border-color 0.2s ease, transform 0.2s ease;
-        margin-bottom: 0.6rem;
-    }
-    .module-card:hover {
-        border-color: rgba(96, 165, 250, 0.55);
-        transform: translateY(-2px);
-    }
-    .module-card.muted {
-        opacity: 0.68;
-    }
-    .module-card.muted:hover {
-        border-color: rgba(148, 163, 184, 0.28);
-        transform: none;
-    }
-    .module-title {
-        font-size: 1.15rem;
-        font-weight: 600;
-        margin: 0.35rem 0 0.45rem 0;
-    }
-    .module-desc {
-        font-size: 0.9rem;
-        opacity: 0.82;
-        line-height: 1.48;
-        margin: 0;
-    }
-    .badge {
-        display: inline-block;
-        font-size: 0.72rem;
-        font-weight: 600;
-        padding: 0.18rem 0.58rem;
+        letter-spacing: 0.10em;
+        padding: 0.25rem 0.7rem;
         border-radius: 999px;
-        letter-spacing: 0.03em;
+        background: rgba(255, 255, 255, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.26);
+        color: #e0f2fe;
+        margin-bottom: 0.85rem;
     }
-    .badge-ok {
-        background: rgba(34, 197, 94, 0.18);
-        color: #4ade80;
-        border: 1px solid rgba(34, 197, 94, 0.35);
+    .hero-title {
+        font-size: 2.45rem;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        margin: 0 0 0.5rem 0;
+        line-height: 1.12;
+        color: #ffffff;
     }
-    .badge-exp {
-        background: rgba(245, 158, 11, 0.18);
-        color: #fbbf24;
-        border: 1px solid rgba(245, 158, 11, 0.35);
+    .hero-sub {
+        font-size: 1.03rem;
+        line-height: 1.55;
+        color: rgba(241, 245, 249, 0.92);
+        margin: 0 0 1.2rem 0;
+        max-width: 700px;
     }
-    .badge-soon {
-        background: rgba(148, 163, 184, 0.16);
-        color: #cbd5e1;
-        border: 1px solid rgba(148, 163, 184, 0.28);
+    .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
     }
+    .tech-pill {
+        font-size: 0.76rem;
+        font-weight: 600;
+        padding: 0.26rem 0.68rem;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        color: #f8fafc;
+    }
+
+    /* Section headings */
+    .section-label {
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.10em;
+        color: #475569;
+        margin: 1.4rem 0 0.75rem 0;
+    }
+
+    /* Status tiles */
     .status-tile {
-        border: 1px solid rgba(148, 163, 184, 0.2);
-        border-radius: 12px;
-        padding: 1rem 1.1rem;
-        background: rgba(148, 163, 184, 0.05);
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        border-top: 3px solid #2563eb;
+        border-radius: 14px;
+        padding: 1.05rem 1.2rem;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.045);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .status-tile.teal { border-top-color: #0891b2; }
+    .status-tile.emerald { border-top-color: #059669; }
+    .status-tile.indigo { border-top-color: #4f46e5; }
+    .status-tile:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 26px rgba(15, 23, 42, 0.08);
     }
     .status-label {
         font-size: 0.78rem;
-        opacity: 0.7;
-        margin-bottom: 0.25rem;
+        font-weight: 600;
+        color: #64748b;
+        margin-bottom: 0.3rem;
     }
     .status-value {
-        font-size: 1.35rem;
-        font-weight: 700;
+        font-size: 1.42rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #0f172a;
         margin: 0;
     }
+
+    /* Module cards */
+    .module-card {
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        border-radius: 16px;
+        padding: 1.35rem 1.35rem 1.15rem 1.35rem;
+        box-shadow: 0 6px 22px rgba(15, 23, 42, 0.05);
+        min-height: 185px;
+        margin-bottom: 0.65rem;
+        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                    box-shadow 0.22s ease,
+                    border-color 0.22s ease;
+    }
+    .module-card:hover {
+        transform: translateY(-3px);
+        border-color: rgba(37, 99, 235, 0.35);
+        box-shadow: 0 14px 32px rgba(37, 99, 235, 0.11);
+    }
+    .module-card.muted {
+        background: #f8fafc;
+        box-shadow: none;
+        border-style: dashed;
+        border-color: rgba(100, 116, 139, 0.28);
+    }
+    .module-card.muted:hover {
+        transform: none;
+        border-color: rgba(100, 116, 139, 0.28);
+        box-shadow: none;
+    }
+    .module-title {
+        font-size: 1.16rem;
+        font-weight: 700;
+        color: #0f172a;
+        margin: 0.55rem 0 0.45rem 0;
+        letter-spacing: -0.01em;
+    }
+    .module-desc {
+        font-size: 0.90rem;
+        color: #475569;
+        line-height: 1.52;
+        margin: 0;
+    }
+
+    /* Status badges */
+    .badge {
+        display: inline-block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 0.20rem 0.62rem;
+        border-radius: 999px;
+        letter-spacing: 0.02em;
+    }
+    .badge-ok {
+        background: #ecfdf5;
+        color: #047857;
+        border: 1px solid #a7f3d0;
+    }
+    .badge-exp {
+        background: #fffbeb;
+        color: #b45309;
+        border: 1px solid #fde68a;
+    }
+    .badge-soon {
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid #cbd5e1;
+    }
+
+    /* Smooth buttons */
     div.stButton > button {
-        border-radius: 10px;
+        border-radius: 11px;
         font-weight: 600;
-        transition: transform 0.15s ease, border-color 0.15s ease;
+        padding: 0.52rem 1rem;
+        background: #ffffff;
+        color: #0f172a;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+        transition: all 0.18s ease;
     }
     div.stButton > button:hover:not(:disabled) {
+        border-color: #2563eb;
+        color: #1d4ed8;
         transform: translateY(-1px);
+        box-shadow: 0 6px 14px rgba(37, 99, 235, 0.14);
     }
+    div.stButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #2563eb 0%, #0891b2 100%);
+        color: #ffffff;
+        border: none;
+        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.24);
+    }
+    div.stButton > button[kind="primary"]:hover:not(:disabled) {
+        color: #ffffff;
+        box-shadow: 0 10px 22px rgba(37, 99, 235, 0.30);
+    }
+    div.stButton > button:disabled {
+        background: #f1f5f9;
+        color: #94a3b8;
+        border-color: #e2e8f0;
+        box-shadow: none;
+    }
+
+    /* Info expanders */
+    div[data-testid="stExpander"] {
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        border-radius: 14px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.035);
+    }
+    div[data-testid="stExpander"] summary,
+    div[data-testid="stExpander"] p,
+    div[data-testid="stExpander"] li {
+        color: #334155 !important;
+    }
+    div[data-testid="stExpander"] summary {
+        font-weight: 600;
+        color: #0f172a !important;
+    }
+
+    hr {
+        border-color: rgba(15, 23, 42, 0.08) !important;
+    }
+
     .footer-note {
         text-align: center;
-        font-size: 0.85rem;
-        opacity: 0.6;
-        padding-top: 1.25rem;
+        font-size: 0.84rem;
+        color: #64748b;
+        padding-top: 1rem;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -144,11 +285,21 @@ st.markdown("""
 # Hero header
 st.markdown("""
 <div class="hero">
-    <div class="hero-title">🚦 Traffic AI Platform</div>
+    <div class="hero-eyebrow">Computer Vision Portfolio</div>
+    <div class="hero-title">Traffic AI Platform</div>
     <p class="hero-sub">
-        Computer vision workspace for YOLOv8 vehicle tracking and line counting,
+        A unified Python and Streamlit workspace for YOLOv8 vehicle detection &amp; line counting,
         rule-based license plate OCR, and color/shape traffic sign detection.
     </p>
+    <div class="pill-row">
+        <span class="tech-pill">Python 3.10</span>
+        <span class="tech-pill">YOLOv8n</span>
+        <span class="tech-pill">BoT-SORT</span>
+        <span class="tech-pill">OpenCV</span>
+        <span class="tech-pill">EasyOCR</span>
+        <span class="tech-pill">FFmpeg H.264</span>
+        <span class="tech-pill">Streamlit</span>
+    </div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -170,16 +321,16 @@ except Exception:
 
 # Live system status row
 st.markdown('<div class="section-label">System Status</div>', unsafe_allow_html=True)
-s1, s2, s3, s4 = st.columns(4)
-for col, label, value in [
-    (s1, "Processed Videos (outputs/)", str(processed_videos)),
-    (s2, "CSV Reports (outputs/)", str(processed_csvs)),
-    (s3, "YOLOv8n Weights", model_status),
-    (s4, "Compute Device", compute_device),
+s1, s2, s3, s4 = st.columns(4, gap="medium")
+for col, cls, label, value in [
+    (s1, "", "Processed Videos (outputs/)", str(processed_videos)),
+    (s2, "teal", "CSV Reports (outputs/)", str(processed_csvs)),
+    (s3, "emerald", "YOLOv8n Weights", model_status),
+    (s4, "indigo", "Compute Device", compute_device),
 ]:
     with col:
         st.markdown(
-            f'<div class="status-tile"><div class="status-label">{label}</div>'
+            f'<div class="status-tile {cls}"><div class="status-label">{label}</div>'
             f'<div class="status-value">{value}</div></div>',
             unsafe_allow_html=True,
         )
@@ -194,8 +345,8 @@ with c1:
         <span class="badge badge-ok">Working</span>
         <div class="module-title">🚗 Vehicle Analytics</div>
         <p class="module-desc">
-            YOLOv8n detection &amp; BoT-SORT tracking, line-crossing counts,
-            uncalibrated speed estimates, live preview, H.264 output, and CSV exports.
+            YOLOv8n detection &amp; BoT-SORT tracking, 1-way / 2-way line counting,
+            live frame preview, H.264 playback, speed estimates, and CSV exports.
         </p>
     </div>
     """, unsafe_allow_html=True)
@@ -208,8 +359,8 @@ with c2:
         <span class="badge badge-exp">Experimental</span>
         <div class="module-title">🔢 ANPR System</div>
         <p class="module-desc">
-            Multi-color &amp; edge plate candidate finder with EasyOCR,
-            position-aware digit fixes, blacklist alerts, and image/video CSV export.
+            Multi-color &amp; edge plate candidate detection with EasyOCR,
+            position-aware digit fixes, blacklist alerts, and CSV downloads.
         </p>
     </div>
     """, unsafe_allow_html=True)
@@ -272,21 +423,21 @@ with p3:
 
 st.markdown("---")
 
-info1, info2 = st.columns(2)
+info1, info2 = st.columns(2, gap="medium")
 with info1:
     with st.expander("📖 Quick Start"):
         st.markdown("""
         1. Open **Vehicle Analytics**, upload a video (MP4/AVI/MOV/MKV), and adjust line coordinates to match your resolution.
-        2. Use **Process every Nth frame** (`2` or higher) on CPU for faster runs while watching the live preview.
-        3. For **ANPR** and **Traffic Signs**, upload clear close-up images or scan sampled video frames and export results as CSV.
+        2. Set **Process every Nth frame** (`2` or higher) on CPU for faster processing while watching the live detection preview.
+        3. For **ANPR** and **Traffic Signs**, upload clear close-up images or scan sampled video frames and download detections as CSV.
         """)
 
 with info2:
     with st.expander("ℹ️ Stack & Known Limitations"):
         st.markdown("""
-        - **Detection & Tracking:** Ultralytics YOLOv8n (`ml_models/yolov8n.pt`) + BoT-SORT (`lapx`)
+        - **Detection & Tracking:** Ultralytics YOLOv8n (`ml_models/yolov8n.pt`, AGPL-3.0) + BoT-SORT (`lapx`)
         - **OCR:** EasyOCR on CPU (`Pillow<10`); PaddleOCR and Tesseract backends are optional
         - **Limitations:** Speed values are uncalibrated estimates (no perspective homography); ANPR and sign detection use color/edge heuristics; speed limit number reading is not implemented.
         """)
 
-st.markdown('<div class="footer-note">Traffic AI Platform • Python &amp; Streamlit</div>', unsafe_allow_html=True)
+st.markdown('<div class="footer-note">Traffic AI Platform • Built with Python, OpenCV, YOLOv8 &amp; Streamlit</div>', unsafe_allow_html=True)
