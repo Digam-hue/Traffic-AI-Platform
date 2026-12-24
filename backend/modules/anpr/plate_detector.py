@@ -109,7 +109,7 @@ class PlateDetector:
         """
         plates = []
         
-        # Method 1: Color-based detection (yellow/white plates)
+        # Method 1: Color-based detection (white, yellow, red, green, blue plates)
         color_plates = self._detect_by_color(image)
         plates.extend(color_plates)
         
@@ -126,50 +126,61 @@ class PlateDetector:
         
         return plates
     
+    def _area_bounds(self, image: np.ndarray) -> Tuple[int, int]:
+        """Scale candidate plate area bounds to image resolution."""
+        img_area = image.shape[0] * image.shape[1]
+        min_area = max(350, int(img_area * 0.002))
+        max_area = max(30000, int(img_area * 0.20))
+        return min_area, max_area
+
     def _detect_by_color(self, image: np.ndarray) -> List[Dict]:
-        """Detect plates using color segmentation"""
+        """Detect plates using color segmentation (white, yellow, red, green, blue)"""
         plates = []
+        min_area, max_area = self._area_bounds(image)
         
         # Convert to HSV
         hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
         
-        # Yellow plate range (common in India)
-        yellow_lower = np.array([15, 100, 100])
-        yellow_upper = np.array([35, 255, 255])
-        yellow_mask = cv2.inRange(hsv, yellow_lower, yellow_upper)
+        color_masks = {
+            # Yellow (commercial)
+            'yellow': cv2.inRange(hsv, np.array([15, 90, 90]), np.array([38, 255, 255])),
+            # White (private)
+            'white': cv2.inRange(hsv, np.array([0, 0, 185]), np.array([180, 40, 255])),
+            # Red (temporary/dealer)
+            'red': cv2.bitwise_or(
+                cv2.inRange(hsv, np.array([0, 90, 70]), np.array([12, 255, 255])),
+                cv2.inRange(hsv, np.array([165, 90, 70]), np.array([180, 255, 255])),
+            ),
+            # Green (EV)
+            'green': cv2.inRange(hsv, np.array([38, 70, 50]), np.array([95, 255, 255])),
+            # Blue (diplomatic/rental)
+            'blue': cv2.inRange(hsv, np.array([98, 90, 70]), np.array([130, 255, 255])),
+        }
         
-        # White plate range
-        white_lower = np.array([0, 0, 200])
-        white_upper = np.array([180, 30, 255])
-        white_mask = cv2.inRange(hsv, white_lower, white_upper)
-        
-        # Combine masks
-        mask = cv2.bitwise_or(yellow_mask, white_mask)
-        
-        # Find contours
-        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        
-        for contour in contours:
-            area = cv2.contourArea(contour)
+        for color_name, mask in color_masks.items():
+            contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
             
-            # Filter by area (plates are typically 3000-30000 pixels)
-            if 3000 < area < 30000:
-                x, y, w, h = cv2.boundingRect(contour)
-                aspect_ratio = w / float(h)
-                
-                # Plates typically have aspect ratio between 2:1 and 5:1
-                if 2.0 < aspect_ratio < 5.0:
-                    plates.append({
-                        'bbox': [x, y, x+w, y+h],
-                        'method': 'color',
-                        'confidence': 0.7
-                    })
+            for contour in contours:
+                area = cv2.contourArea(contour)
+                if min_area < area < max_area:
+                    x, y, w, h = cv2.boundingRect(contour)
+                    aspect_ratio = w / float(h) if h > 0 else 0
+                    rectangularity = area / float(w * h) if (w * h) > 0 else 0
+                    
+                    # Plates typically have aspect ratio between 1.6:1 and 5.5:1 (allowing perspective tilt)
+                    if 1.6 <= aspect_ratio <= 5.5 and rectangularity >= 0.55:
+                        plates.append({
+                            'bbox': [x, y, x+w, y+h],
+                            'method': f'color_{color_name}',
+                            'confidence': 0.7
+                        })
         
         return plates
     
     def _detect_by_edges(self, image: np.ndarray) -> List[Dict]:
         """Detect plates using edge detection"""
         plates = []
+        min_area, max_area = self._area_bounds(image)
         
         # Convert to grayscale
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
@@ -184,22 +195,22 @@ class PlateDetector:
         contours, _ = cv2.findContours(edges, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
         
         # Sort by area, largest first
-        contours = sorted(contours, key=cv2.contourArea, reverse=True)[:30]
+        contours = sorted(contours, key=cv2.contourArea, reverse=True)[:80]
         
         for contour in contours:
             # Approximate contour to polygon
             perimeter = cv2.arcLength(contour, True)
-            approx = cv2.approxPolyDP(contour, 0.02 * perimeter, True)
+            approx = cv2.approxPolyDP(contour, 0.03 * perimeter, True)
             
-            # Look for rectangular shapes (4 corners)
-            if len(approx) == 4:
+            # Look for roughly rectangular shapes (4-5 corners for tilted plates)
+            if 4 <= len(approx) <= 5:
                 x, y, w, h = cv2.boundingRect(approx)
-                aspect_ratio = w / float(h)
+                aspect_ratio = w / float(h) if h > 0 else 0
                 
                 # Check aspect ratio
-                if 2.0 < aspect_ratio < 5.0:
+                if 1.6 <= aspect_ratio <= 5.5:
                     area = w * h
-                    if 3000 < area < 30000:
+                    if min_area < area < max_area:
                         plates.append({
                             'bbox': [x, y, x+w, y+h],
                             'method': 'edge',
@@ -257,28 +268,43 @@ class PlateDetector:
         Returns:
             Dictionary with plate text and confidence
         """
-        # Extract plate region
+        # Extract plate region with a small padding margin
+        h_img, w_img = image.shape[:2]
         x1, y1, x2, y2 = map(int, bbox)
-        plate_img = image[y1:y2, x1:x2]
+        pad = 4
+        raw_crop = image[max(0, y1 - pad):min(h_img, y2 + pad), max(0, x1 - pad):min(w_img, x2 + pad)]
         
-        if plate_img.size == 0:
+        if raw_crop.size == 0:
             return None
         
-        # Preprocess plate image
-        plate_img = self._preprocess_plate(plate_img)
+        # Upscale small plate crops so OCR can read characters clearly
+        ch, cw = raw_crop.shape[:2]
+        if ch < 100:
+            scale = 100.0 / ch
+            resized_crop = cv2.resize(raw_crop, (max(1, int(cw * scale)), 100), interpolation=cv2.INTER_CUBIC)
+        else:
+            resized_crop = raw_crop
         
-        # OCR based on backend
+        # OCR based on backend (EasyOCR/PaddleOCR work better on color/gray than hard binary)
         try:
+            text = ""
+            conf = 0.0
             if self.ocr_backend == "easyocr":
-                results = self.ocr_reader.readtext(plate_img)
+                results = self.ocr_reader.readtext(resized_crop)
                 if results:
                     text = " ".join([res[1] for res in results])
                     conf = np.mean([res[2] for res in results])
                 else:
-                    return None
+                    plate_img = self._preprocess_plate(raw_crop)
+                    results = self.ocr_reader.readtext(plate_img)
+                    if results:
+                        text = " ".join([res[1] for res in results])
+                        conf = np.mean([res[2] for res in results])
+                    else:
+                        return None
             
             elif self.ocr_backend == "paddleocr":
-                results = self.ocr_reader.ocr(plate_img, cls=True)
+                results = self.ocr_reader.ocr(resized_crop, cls=True)
                 if results and results[0]:
                     text = " ".join([res[1][0] for res in results[0]])
                     conf = np.mean([res[1][1] for res in results[0]])
@@ -287,6 +313,7 @@ class PlateDetector:
             
             elif self.ocr_backend == "tesseract":
                 import pytesseract
+                plate_img = self._preprocess_plate(raw_crop)
                 text = pytesseract.image_to_string(plate_img, config='--psm 7')
                 conf = 0.7  # Tesseract doesn't provide confidence easily
             
@@ -384,8 +411,9 @@ class PlateDetector:
         # Remove special characters except spaces and alphanumeric
         text = re.sub(r'[^A-Z0-9\s]', '', text.upper())
         
-        # Remove extra spaces
+        # Remove extra spaces and leading Indian HSRP "IND" badge if present
         text = ' '.join(text.split())
+        text = re.sub(r'^IND\s+', '', text)
         
         # Position-aware OCR digit corrections
         text = self._fix_digits_in_positions(text)
