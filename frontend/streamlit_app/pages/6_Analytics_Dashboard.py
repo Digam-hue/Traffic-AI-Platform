@@ -17,14 +17,3 @@ st.markdown("""
 
 ### Coming in Version 2.0
 """)
-
-# Placeholder charts
-col1, col2 = st.columns(2)
-
-with col1:
-    st.metric("Total Vehicles Today", "2,340", "+12%")
-    st.metric("Average Speed", "47 km/h", "-3 km/h")
-
-with col2:
-    st.metric("Violations", "45", "+5")
-    st.metric("Peak Hour", "6:00 PM", "")

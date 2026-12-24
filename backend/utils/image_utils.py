@@ -22,39 +22,3 @@ def crop_bbox(image: np.ndarray, bbox: list) -> np.ndarray:
     """Crop image using bounding box"""
     x1, y1, x2, y2 = map(int, bbox)
     return image[y1:y2, x1:x2]
-EOF
-
-cat > /home/claude/traffic-ai-platform/backend/utils/metrics.py << 'EOF'
-"""Performance Metrics Utilities"""
-import time
-from functools import wraps
-
-def measure_time(func):
-    """Decorator to measure function execution time"""
-    @wraps(func)
-    def wrapper(*args, **kwargs):
-        start = time.time()
-        result = func(*args, **kwargs)
-        end = time.time()
-        print(f"{func.__name__} took {end - start:.2f} seconds")
-        return result
-    return wrapper
-
-class PerformanceMonitor:
-    """Monitor processing performance"""
-    def __init__(self):
-        self.start_time = None
-        self.frame_times = []
-    
-    def start(self):
-        self.start_time = time.time()
-    
-    def record_frame(self):
-        if self.start_time:
-            self.frame_times.append(time.time())
-    
-    def get_fps(self) -> float:
-        if len(self.frame_times) < 2:
-            return 0.0
-        elapsed = self.frame_times[-1] - self.start_time
-        return len(self.frame_times) / elapsed if elapsed > 0 else 0.0
