@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  traffic-ai:
+    build: .
+    container_name: traffic-ai-platform
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./uploads:/app/uploads
+      - ./outputs:/app/outputs
+      - ./ml_models:/app/ml_models
+    environment:
+      - GPU_ENABLED=false
+      - DEVICE=cpu
+    restart: unless-stopped
+
+  # PostgreSQL database (optional)
+  postgres:
+    image: postgres:15
+    container_name: traffic-ai-db
+    environment:
+      POSTGRES_USER: traffic_user
+      POSTGRES_PASSWORD: traffic_pass
+      POSTGRES_DB: traffic_ai
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  # Redis for task queue (optional)
+  redis:
+    image: redis:7-alpine
+    container_name: traffic-ai-redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

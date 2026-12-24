@@ -1,0 +1,25 @@
+# Camera Configuration
+cameras:
+  - id: cam_001
+    name: "Main Intersection"
+    location: "Downtown - 5th Ave & Main St"
+    rtsp_url: "rtsp://example.com/stream1"
+    fps: 30
+    resolution:
+      width: 1920
+      height: 1080
+    calibration:
+      pixels_per_meter: 52.3
+      reference_distance: 10  # meters
+    
+  - id: cam_002
+    name: "Highway Exit 12"
+    location: "I-95 Exit 12"
+    rtsp_url: "rtsp://example.com/stream2"
+    fps: 30
+    resolution:
+      width: 1920
+      height: 1080
+    calibration:
+      pixels_per_meter: 45.8
+      reference_distance: 10

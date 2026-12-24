@@ -1,0 +1,26 @@
+# Zone Configuration
+zones:
+  - id: zone_001
+    name: "Downtown District"
+    speed_limit: 40
+    type: "urban"
+    cameras:
+      - cam_001
+      - cam_003
+    counting_lines:
+      - name: "Line 1"
+        start: [100, 300]
+        end: [700, 300]
+      - name: "Line 2"
+        start: [100, 500]
+        end: [700, 500]
+  
+  - id: zone_002
+    name: "School Zone"
+    speed_limit: 20
+    type: "school_zone"
+    cameras:
+      - cam_002
+    active_hours:
+      - "07:00-09:00"
+      - "15:00-17:00"

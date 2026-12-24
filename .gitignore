@@ -1,0 +1,30 @@
+# Virtual environments
+.venv/
+venv/
+scripts/venv/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Secrets & local config
+.env
+.mcp.json
+
+# Model weights
+*.pt
+*.h5
+
+# Runtime directories (keep docs/demo/)
+uploads/
+temp/
+logs/
+outputs/
+frontend/streamlit_app/outputs/
+scripts/uploads/
+scripts/temp/
+scripts/logs/
+scripts/outputs/
+scripts/ml_models/

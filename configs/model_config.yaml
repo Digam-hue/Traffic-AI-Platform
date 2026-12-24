@@ -1,0 +1,29 @@
+# Model Configuration
+models:
+  vehicle_detection:
+    model_path: "./ml_models/yolov8n.pt"
+    confidence_threshold: 0.3
+    classes:
+      - car
+      - truck
+      - bus
+      - motorcycle
+      - bicycle
+  
+  license_plate:
+    detector_path: "./ml_models/license_plate_detector.pt"
+    ocr_backend: "easyocr"
+    confidence_threshold: 0.5
+    languages:
+      - en
+  
+  traffic_signs:
+    classifier_path: "./ml_models/traffic_sign_classifier.h5"
+    confidence_threshold: 0.6
+    sign_types:
+      - speed_limit_20
+      - speed_limit_30
+      - speed_limit_40
+      - speed_limit_50
+      - stop
+      - yield
