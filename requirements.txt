@@ -1,20 +1,21 @@
 # Core Dependencies
-numpy>=1.26.0
+numpy>=1.24.0,<2.0
 #opencv-python==4.8.1.78
 #opencv-contrib-python==4.8.1.78
-opencv-python>=4.6.0
-opencv-contrib-python>=4.6.0
+opencv-python>=4.6.0,<4.12
+opencv-contrib-python>=4.6.0,<4.12
 Pillow==10.0.1
 
 # Deep Learning
 torch==2.0.1
 torchvision==0.15.2
 ultralytics==8.0.200
+lapx>=0.5.2
 
 # OCR
 easyocr==1.7.0
 paddleocr==2.7.3
-paddlepaddle>=2.6.0
+paddlepaddle>=2.6.0,<3.0
 pytesseract==0.3.10
 
 # Web Framework

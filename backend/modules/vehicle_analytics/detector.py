@@ -201,14 +201,23 @@ Detects and classifies vehicles using YOLOv8
 import cv2
 import numpy as np
 from ultralytics import YOLO
-from typing import List, Tuple, Dict
+from typing import List, Tuple, Dict, Optional
+from pathlib import Path
 import logging
 
 logger = logging.getLogger(__name__)
 
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_MODEL_PATH = PROJECT_ROOT / "ml_models" / "yolov8n.pt"
+
+
 class VehicleDetector:
-    def __init__(self, model_path: str = "yolov8n.pt", confidence: float = 0.3):
-        self.model = YOLO(model_path)
+    def __init__(self, model_path: Optional[str] = None, confidence: float = 0.3):
+        resolved_path = Path(model_path) if model_path is not None else DEFAULT_MODEL_PATH
+        if not resolved_path.exists():
+            raise FileNotFoundError(f"YOLO model weights not found: {resolved_path}")
+        self.model_path = str(resolved_path)
+        self.model = YOLO(self.model_path)
         self.confidence = confidence
         
         # Vehicle class IDs in COCO dataset
@@ -252,6 +261,7 @@ class VehicleDetector:
                         detections.append(detection)
         except Exception as e:
             logger.error(f"Detection error: {e}")
+            raise RuntimeError(f"Vehicle detection failed: {e}") from e
         
         return detections
     

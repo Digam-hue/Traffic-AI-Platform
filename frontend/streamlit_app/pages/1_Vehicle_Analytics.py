@@ -194,10 +194,34 @@ from pathlib import Path
 import sys
 import tempfile
 import time
+import shutil
+import subprocess
 
 # Add backend to path
-backend_path = Path(__file__).parent.parent.parent.parent / "backend"
+project_root = Path(__file__).resolve().parents[3]
+backend_path = project_root / "backend"
+outputs_dir = project_root / "outputs"
 sys.path.insert(0, str(backend_path))
+
+def transcode_to_h264(input_path: Path) -> Path:
+    """Re-encode OpenCV mp4v output to browser-playable H.264 MP4 when ffmpeg is available."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return input_path
+    h264_path = input_path.with_name(f"{input_path.stem}_h264.mp4")
+    cmd = [
+        ffmpeg, "-y", "-i", str(input_path),
+        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", "-an",
+        str(h264_path)
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode == 0 and h264_path.exists() and h264_path.stat().st_size > 0:
+        input_path.unlink(missing_ok=True)
+        h264_path.rename(input_path)
+    else:
+        h264_path.unlink(missing_ok=True)
+    return input_path
 
 from modules.vehicle_analytics.detector import VehicleDetector
 from modules.vehicle_analytics.counter import VehicleCounter
@@ -273,10 +297,13 @@ with col1:
     if st.button("🚀 Start Processing", type="primary"):
         # Validate inputs
         video_path = None
+        temp_upload_path = None
         if source_type == "Upload File" and video_file:
             tfile = tempfile.NamedTemporaryFile(delete=False, suffix='.mp4')
             tfile.write(video_file.read())
+            tfile.close()
             video_path = tfile.name
+            temp_upload_path = Path(tfile.name)
         elif source_type == "Webcam":
             video_path = 0
         elif source_type == "RTSP Stream":
@@ -285,112 +312,133 @@ with col1:
         if video_path is None:
             st.error("Please upload a video or check source.")
         else:
-            with st.spinner("Initializing AI Models..."):
-                # 1. Setup Detector
-                detector = VehicleDetector(confidence=confidence)
-                
-                # 2. Setup Counter with User Defined Lines
-                counting_lines = [
-                    {'name': 'Line 1 (Left)', 'start': (l1_x1, l1_y1), 'end': (l1_x2, l1_y2)},
-                    {'name': 'Line 2 (Right)', 'start': (l2_x1, l2_y1), 'end': (l2_x2, l2_y2)}
-                ]
-                counter = VehicleCounter(counting_lines, road_type)
-                
-                # 3. Setup Speed
-                speed_est = None
-                if enable_speed:
-                    speed_est = SpeedEstimator(fps, pixels_per_meter, speed_limit)
-
-                # 4. Open Video
-                cap = cv2.VideoCapture(video_path)
-                width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-                height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-                total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-                
-                # 5. Prepare Output
-                output_path = Path("outputs") / f"processed_{int(time.time())}.mp4"
-                output_path.parent.mkdir(exist_ok=True)
-                fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-                out = cv2.VideoWriter(str(output_path), fourcc, fps, (width, height))
-
-                # 6. Process Loop
-                progress_bar = st.progress(0)
-                status_text = st.empty()
-                frame_count = 0
-                
-                # Placeholder for live stats
-                stats_placeholder = col2.empty()
-
-                while cap.isOpened():
-                    ret, frame = cap.read()
-                    if not ret:
-                        break
+            try:
+                with st.spinner("Initializing AI Models..."):
+                    # 1. Setup Detector
+                    detector = VehicleDetector(confidence=confidence)
                     
-                    # Optimization: Resize for faster processing (Optional)
-                    # frame = cv2.resize(frame, (1280, 720))
-
-                    # AI Detection
-                    detections = detector.detect(frame, track=enable_tracking)
+                    # 2. Setup Counter with User Defined Lines
+                    counting_lines = [
+                        {'name': 'Line 1 (Left)', 'start': (l1_x1, l1_y1), 'end': (l1_x2, l1_y2)},
+                        {'name': 'Line 2 (Right)', 'start': (l2_x1, l2_y1), 'end': (l2_x2, l2_y2)}
+                    ]
+                    counter = VehicleCounter(counting_lines, road_type)
                     
-                    # Update Logic
-                    current_counts = counter.update(detections) # Get crossing events
-                    full_counts = counter.get_counts() # Get totals
+                    # 3. Open Video
+                    cap = cv2.VideoCapture(video_path)
+                    if not cap.isOpened():
+                        st.error("Could not open video source.")
+                        st.stop()
+                    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
                     
+                    # 4. Setup Speed
+                    speed_est = None
                     if enable_speed:
-                        speed_est.update(detections, frame_count)
+                        speed_est = SpeedEstimator(fps, pixels_per_meter, speed_limit)
                     
-                    # Draw Visuals
-                    annotated = detector.draw_detections(frame, detections)
-                    annotated = counter.draw_lines(annotated)
+                    # 5. Prepare Output
+                    outputs_dir.mkdir(parents=True, exist_ok=True)
+                    output_path = outputs_dir / f"processed_{int(time.time())}.mp4"
+                    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+                    out = cv2.VideoWriter(str(output_path), fourcc, fps, (width, height))
+                    if not out.isOpened():
+                        cap.release()
+                        st.error("Could not create output video file.")
+                        st.stop()
+
+                    # 6. Process Loop
+                    progress_bar = st.progress(0)
+                    status_text = st.empty()
+                    frame_count = 0
+                    full_counts = counter.get_counts()
+                    
+                    # Placeholder for live stats
+                    stats_placeholder = col2.empty()
+
+                    while cap.isOpened():
+                        ret, frame = cap.read()
+                        if not ret:
+                            break
+
+                        # AI Detection
+                        detections = detector.detect(frame, track=enable_tracking)
+                        
+                        # Update Logic
+                        counter.update(detections)
+                        full_counts = counter.get_counts()
+                        
+                        if enable_speed:
+                            speed_est.update(detections, frame_count)
+                        
+                        # Draw Visuals
+                        annotated = detector.draw_detections(frame, detections)
+                        annotated = counter.draw_lines(annotated)
+                        if enable_speed:
+                            annotated = speed_est.draw_speeds(annotated, detections)
+                        
+                        # Save Frame
+                        out.write(annotated)
+                        
+                        # Update UI Progress
+                        frame_count += 1
+                        if total_frames > 0:
+                            progress_bar.progress(min(frame_count / total_frames, 1.0))
+                        
+                        # LIVE STATS UPDATE
+                        with stats_placeholder.container():
+                            st.subheader("📊 Live Statistics")
+                            
+                            # Line 1 Stats
+                            st.markdown("### ⬅️ Line 1 (Left)")
+                            c1 = full_counts.get('Line 1 (Left)', {})
+                            cols = st.columns(4)
+                            cols[0].metric("🚗 Car", c1.get('car', 0))
+                            cols[1].metric("🚌 Bus", c1.get('bus', 0))
+                            cols[2].metric("🚛 Truck", c1.get('truck', 0))
+                            cols[3].metric("🏍️ Bike", c1.get('motorcycle', 0))
+                            
+                            # Line 2 Stats
+                            st.markdown("### ➡️ Line 2 (Right)")
+                            c2 = full_counts.get('Line 2 (Right)', {})
+                            cols2 = st.columns(4)
+                            cols2[0].metric("🚗 Car", c2.get('car', 0))
+                            cols2[1].metric("🚌 Bus", c2.get('bus', 0))
+                            cols2[2].metric("🚛 Truck", c2.get('truck', 0))
+                            cols2[3].metric("🏍️ Bike", c2.get('motorcycle', 0))
+
+                    # Cleanup
+                    cap.release()
+                    out.release()
+
+                    if frame_count == 0:
+                        output_path.unlink(missing_ok=True)
+                        st.error("No frames were read from the video.")
+                        st.stop()
+
+                    # Re-encode to H.264 for browser playback
+                    status_text.text("Encoding video for browser playback...")
+                    output_path = transcode_to_h264(output_path)
+                    status_text.empty()
+                    
+                    # Generate CSV
+                    csv_path = output_path.with_suffix('.csv')
                     if enable_speed:
-                        annotated = speed_est.draw_speeds(annotated, detections)
-                    
-                    # Save Frame
-                    out.write(annotated)
-                    
-                    # Update UI Progress
-                    frame_count += 1
-                    if total_frames > 0:
-                        progress_bar.progress(min(frame_count / total_frames, 1.0))
-                    
-                    # LIVE STATS UPDATE
-                    with stats_placeholder.container():
-                        st.subheader("📊 Live Statistics")
-                        
-                        # Line 1 Stats
-                        st.markdown("### ⬅️ Line 1 (Left)")
-                        c1 = full_counts.get('Line 1 (Left)', {})
-                        cols = st.columns(4)
-                        cols[0].metric("🚗 Car", c1.get('car', 0))
-                        cols[1].metric("🚌 Bus", c1.get('bus', 0))
-                        cols[2].metric("🚛 Truck", c1.get('truck', 0))
-                        cols[3].metric("🏍️ Bike", c1.get('motorcycle', 0))
-                        
-                        # Line 2 Stats
-                        st.markdown("### ➡️ Line 2 (Right)")
-                        c2 = full_counts.get('Line 2 (Right)', {})
-                        cols2 = st.columns(4)
-                        cols2[0].metric("🚗 Car", c2.get('car', 0))
-                        cols2[1].metric("🚌 Bus", c2.get('bus', 0))
-                        cols2[2].metric("🚛 Truck", c2.get('truck', 0))
-                        cols2[3].metric("🏍️ Bike", c2.get('motorcycle', 0))
+                        speed_est.export_violations_csv(str(csv_path))
 
-                # Cleanup
-                cap.release()
-                out.release()
-                
-                # Generate CSV
-                csv_path = output_path.with_suffix('.csv')
-                if enable_speed:
-                    speed_est.export_violations_csv(str(csv_path))
-
-                # SAVE STATE (Fix for disappearing buttons)
-                st.session_state.processing_complete = True
-                st.session_state.output_video = str(output_path)
-                st.session_state.output_csv = str(csv_path)
-                st.session_state.final_counts = full_counts
-                
-                st.success("✅ Processing Complete!")
+                    # SAVE STATE (Fix for disappearing buttons)
+                    st.session_state.processing_complete = True
+                    st.session_state.output_video = str(output_path)
+                    st.session_state.output_csv = str(csv_path)
+                    st.session_state.final_counts = full_counts
+                    
+                    st.success(f"✅ Processing Complete! ({frame_count} frames)")
+            except Exception as e:
+                st.error(f"Processing failed: {e}")
+            finally:
+                if temp_upload_path is not None:
+                    temp_upload_path.unlink(missing_ok=True)
 
     # --- DOWNLOAD SECTION (Always Visible if Processed) ---
     if st.session_state.processing_complete:
