@@ -10,9 +10,9 @@ backend_path = Path(__file__).parent.parent.parent.parent / "backend"
 sys.path.insert(0, str(backend_path))
 
 try:
-    from modules.traffic_signs.sign_detection import TrafficSignDetector
-except ImportError:
-    st.error("Traffic sign module not found.")
+    from modules.traffic_signs.sign_detector import TrafficSignDetector
+except ImportError as e:
+    st.error(f"Traffic sign module failed to import: {e}")
     st.stop()
 
 st.set_page_config(page_title="Traffic Signs", page_icon="🛑", layout="wide")
@@ -73,29 +73,23 @@ if uploaded_file:
                 
                 except Exception as e:
                     st.error(f"Error: {e}")
+    else:
+        st.info("Video processing is not enabled on this page yet. Please upload an image.")
 
 else:
     st.info("👆 Please upload an image file")
 
 # Supported signs
-with st.expander("📖 Supported Traffic Signs"):
+with st.expander("📖 Currently Detected Shapes & Limitations"):
     st.markdown("""
-    **Speed Limits:**
-    - 20, 30, 40, 50, 60, 80, 100 km/h
-    
-    **Regulatory:**
-    - Stop signs
-    - Yield signs
-    - No entry
-    
-    **Warning:**
-    - Pedestrian crossing
-    - School zone
-    - Construction
-    - General warnings
-    
-    **Detection Method:**
-    - Color segmentation (red, yellow, blue)
-    - Shape analysis (circle, triangle, octagon)
-    - Pattern matching
+    **Currently detected (rule-based HSV color + contour shape):**
+    - Red octagon → `stop`
+    - Red triangle → `yield`
+    - Yellow triangle → `warning`
+    - Red circle → `red circle sign (unclassified)`
+
+    **Limitations (not implemented):**
+    - Speed limit number reading (OCR/CNN classifier) is not implemented.
+    - Blue/pedestrian, school zone, and construction signs are not detected.
+    - Confidence shown is a fixed heuristic value (0.8), not a calibrated probability.
     """)

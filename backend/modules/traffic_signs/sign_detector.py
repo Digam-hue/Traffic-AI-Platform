@@ -4,7 +4,7 @@ Detects and classifies traffic signs using color and shape features
 """
 import cv2
 import numpy as np
-from typing import List, Dict, Tuple
+from typing import List, Dict, Tuple, Optional
 import logging
 
 logger = logging.getLogger(__name__)
@@ -184,6 +184,8 @@ class TrafficSignDetector:
         
         if target_shape == 'circle':
             # Circles have many vertices, check circularity instead
+            if perimeter == 0:
+                return False
             area = cv2.contourArea(contour)
             circularity = 4 * np.pi * area / (perimeter * perimeter)
             return circularity > 0.7
@@ -232,13 +234,12 @@ class TrafficSignDetector:
             sign_type = 'warning'
         
         elif shape == 'circle' and color == 'red':
-            # Could be speed limit or prohibition
-            # Try to read number for speed limits
+            # Speed limit OCR is not implemented, so leave red circles unclassified
             speed = self._extract_speed_limit(sign_img)
             if speed:
                 sign_type = f'speed_limit_{speed}'
             else:
-                sign_type = 'no_entry'
+                sign_type = 'red circle sign (unclassified)'
         
         else:
             sign_type = 'unknown'
