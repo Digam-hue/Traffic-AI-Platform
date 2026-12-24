@@ -72,9 +72,12 @@ if uploaded_file:
     with col1:
         st.subheader("📸 Original")
         if file_type == 'image':
-            # Read image
-            file_bytes = np.asarray(bytearray(uploaded_file.read()), dtype=np.uint8)
+            # Read image via getvalue() so Streamlit reruns do not hit EOF
+            file_bytes = np.asarray(bytearray(uploaded_file.getvalue()), dtype=np.uint8)
             image = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
+            if image is None:
+                st.error("Could not decode the uploaded image. Please upload a valid JPG or PNG file.")
+                st.stop()
             st.image(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
             
             if st.button("🔍 Detect Plates"):

@@ -114,7 +114,7 @@ with col1:
         temp_upload_path = None
         if source_type == "Upload File" and video_file:
             tfile = tempfile.NamedTemporaryFile(delete=False, suffix='.mp4')
-            tfile.write(video_file.read())
+            tfile.write(video_file.getvalue())
             tfile.close()
             video_path = tfile.name
             temp_upload_path = Path(tfile.name)
