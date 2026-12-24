@@ -21,31 +21,40 @@ st.set_page_config(
 # Smooth, recruiter-ready single-file HTML/CSS theme (airy slate-light palette, no stark black)
 st.markdown("""
 <style>
-    /* Global airy canvas */
+    /* Global light blue-grey canvas */
     .stApp {
-        background:
-            radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.12), transparent 34%),
-            radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.10), transparent 36%),
-            linear-gradient(180deg, #f6f8fc 0%, #eef2f7 100%);
-        color: #0f172a;
+        background: #F1F5F9;
+        color: #0F172A;
     }
 
-    /* Soft sidebar instead of harsh dark */
+    /* Clean white sidebar with blue active item */
     section[data-testid="stSidebar"] {
-        background: #ffffff;
+        background: #FFFFFF;
         border-right: 1px solid rgba(15, 23, 42, 0.08);
     }
     section[data-testid="stSidebar"] * {
-        color: #1e293b;
+        color: #0F172A;
+    }
+    section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"] {
+        border-radius: 10px;
+        margin: 2px 6px;
+        transition: background 0.16s ease, color 0.16s ease;
     }
     section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"]:hover {
-        background: #f1f5f9;
-        border-radius: 10px;
+        background: #EFF6FF;
+    }
+    section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="page"] {
+        background: #EFF6FF;
+        border-left: 3px solid #2563EB;
+        font-weight: 700;
+    }
+    section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="page"] span {
+        color: #2563EB !important;
     }
 
-    /* Top header bar transparent */
+    /* Top header bar */
     header[data-testid="stHeader"] {
-        background: rgba(246, 248, 252, 0.72);
+        background: rgba(241, 245, 249, 0.82);
         backdrop-filter: blur(8px);
     }
 
@@ -55,15 +64,15 @@ st.markdown("""
         max-width: 1180px;
     }
 
-    /* Hero banner */
+    /* Hero banner: Deep Navy -> Electric Blue -> Cyan */
     .hero {
         position: relative;
         overflow: hidden;
         padding: 2.3rem 2.5rem;
-        border-radius: 20px;
-        background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 52%, #0891b2 100%);
-        color: #ffffff;
-        box-shadow: 0 18px 40px rgba(30, 58, 95, 0.18);
+        border-radius: 16px;
+        background: linear-gradient(135deg, #123B70 0%, #2563EB 58%, #06B6D4 100%);
+        color: #FFFFFF;
+        box-shadow: 0 14px 34px rgba(18, 59, 112, 0.18);
         margin-bottom: 1.9rem;
     }
     .hero-eyebrow {
@@ -121,42 +130,43 @@ st.markdown("""
 
     /* Status tiles */
     .status-tile {
-        background: #ffffff;
-        border: 1px solid rgba(15, 23, 42, 0.08);
-        border-top: 3px solid #2563eb;
-        border-radius: 14px;
+        background: #FFFFFF;
+        border: 1px solid rgba(15, 23, 42, 0.07);
+        border-top: 3px solid #2563EB;
+        border-radius: 16px;
         padding: 1.05rem 1.2rem;
-        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.045);
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
         transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
-    .status-tile.teal { border-top-color: #0891b2; }
-    .status-tile.emerald { border-top-color: #059669; }
-    .status-tile.indigo { border-top-color: #4f46e5; }
+    .status-tile.cyan { border-top-color: #06B6D4; }
+    .status-tile.navy { border-top-color: #123B70; }
+    .status-tile.indigo { border-top-color: #6366F1; }
     .status-tile:hover {
         transform: translateY(-2px);
-        box-shadow: 0 12px 26px rgba(15, 23, 42, 0.08);
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
     }
     .status-label {
         font-size: 0.78rem;
         font-weight: 600;
-        color: #64748b;
+        color: #64748B;
         margin-bottom: 0.3rem;
     }
     .status-value {
         font-size: 1.42rem;
         font-weight: 800;
         letter-spacing: -0.02em;
-        color: #0f172a;
+        color: #0F172A;
         margin: 0;
     }
 
-    /* Module cards */
+    /* Module cards (consistent 16px radius & subtle shadow) */
     .module-card {
-        background: #ffffff;
-        border: 1px solid rgba(15, 23, 42, 0.08);
+        background: #FFFFFF;
+        border: 1px solid rgba(15, 23, 42, 0.07);
+        border-top: 4px solid var(--accent, #2563EB);
         border-radius: 16px;
         padding: 1.35rem 1.35rem 1.15rem 1.35rem;
-        box-shadow: 0 6px 22px rgba(15, 23, 42, 0.05);
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
         min-height: 185px;
         margin-bottom: 0.65rem;
         transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
@@ -165,24 +175,29 @@ st.markdown("""
     }
     .module-card:hover {
         transform: translateY(-3px);
-        border-color: rgba(37, 99, 235, 0.35);
-        box-shadow: 0 14px 32px rgba(37, 99, 235, 0.11);
+        border-color: var(--accent, #2563EB);
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.09);
     }
     .module-card.muted {
-        background: #f8fafc;
-        box-shadow: none;
-        border-style: dashed;
-        border-color: rgba(100, 116, 139, 0.28);
+        background: #FFFFFF;
+        opacity: 0.88;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
     }
     .module-card.muted:hover {
-        transform: none;
-        border-color: rgba(100, 116, 139, 0.28);
-        box-shadow: none;
+        transform: translateY(-1px);
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
     }
+    .mod-vehicle { --accent: #2563EB; }
+    .mod-anpr    { --accent: #8B5CF6; }
+    .mod-signs   { --accent: #F59E0B; }
+    .mod-parking { --accent: #06B6D4; }
+    .mod-viol    { --accent: #EF4444; }
+    .mod-dash    { --accent: #6366F1; }
+
     .module-title {
         font-size: 1.16rem;
         font-weight: 700;
-        color: #0f172a;
+        color: #0F172A;
         margin: 0.55rem 0 0.45rem 0;
         letter-spacing: -0.01em;
     }
@@ -193,7 +208,7 @@ st.markdown("""
         margin: 0;
     }
 
-    /* Status badges */
+    /* Semantic module badges */
     .badge {
         display: inline-block;
         font-size: 0.72rem;
@@ -202,62 +217,53 @@ st.markdown("""
         border-radius: 999px;
         letter-spacing: 0.02em;
     }
-    .badge-ok {
-        background: #ecfdf5;
-        color: #047857;
-        border: 1px solid #a7f3d0;
-    }
-    .badge-exp {
-        background: #fffbeb;
-        color: #b45309;
-        border: 1px solid #fde68a;
-    }
-    .badge-soon {
-        background: #f1f5f9;
-        color: #475569;
-        border: 1px solid #cbd5e1;
-    }
+    .badge-vehicle { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+    .badge-anpr    { background: #F5F3FF; color: #6D28D9; border: 1px solid #DDD6FE; }
+    .badge-signs   { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
+    .badge-parking { background: #ECFEFF; color: #0E7490; border: 1px solid #A5F3FC; }
+    .badge-viol    { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
+    .badge-dash    { background: #EEF2FF; color: #4338CA; border: 1px solid #C7D2FE; }
 
     /* Smooth buttons */
     div.stButton > button {
-        border-radius: 11px;
+        border-radius: 12px;
         font-weight: 600;
         padding: 0.52rem 1rem;
-        background: #ffffff;
-        color: #0f172a;
-        border: 1px solid rgba(15, 23, 42, 0.14);
+        background: #FFFFFF;
+        color: #0F172A;
+        border: 1px solid rgba(15, 23, 42, 0.12);
         box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
         transition: all 0.18s ease;
     }
     div.stButton > button:hover:not(:disabled) {
-        border-color: #2563eb;
-        color: #1d4ed8;
+        border-color: #2563EB;
+        color: #2563EB;
         transform: translateY(-1px);
-        box-shadow: 0 6px 14px rgba(37, 99, 235, 0.14);
+        box-shadow: 0 6px 14px rgba(37, 99, 235, 0.12);
     }
     div.stButton > button[kind="primary"] {
-        background: linear-gradient(135deg, #2563eb 0%, #0891b2 100%);
-        color: #ffffff;
+        background: linear-gradient(135deg, #123B70 0%, #2563EB 100%);
+        color: #FFFFFF;
         border: none;
         box-shadow: 0 6px 16px rgba(37, 99, 235, 0.24);
     }
     div.stButton > button[kind="primary"]:hover:not(:disabled) {
-        color: #ffffff;
+        color: #FFFFFF;
         box-shadow: 0 10px 22px rgba(37, 99, 235, 0.30);
     }
     div.stButton > button:disabled {
-        background: #f1f5f9;
-        color: #94a3b8;
-        border-color: #e2e8f0;
+        background: #E2E8F0;
+        color: #64748B;
+        border-color: #CBD5E1;
         box-shadow: none;
     }
 
     /* Info expanders */
     div[data-testid="stExpander"] {
-        background: #ffffff;
-        border: 1px solid rgba(15, 23, 42, 0.08);
-        border-radius: 14px;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.035);
+        background: #FFFFFF;
+        border: 1px solid rgba(15, 23, 42, 0.07);
+        border-radius: 16px;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
     }
     div[data-testid="stExpander"] summary,
     div[data-testid="stExpander"] p,
@@ -324,8 +330,8 @@ st.markdown('<div class="section-label">System Status</div>', unsafe_allow_html=
 s1, s2, s3, s4 = st.columns(4, gap="medium")
 for col, cls, label, value in [
     (s1, "", "Processed Videos (outputs/)", str(processed_videos)),
-    (s2, "teal", "CSV Reports (outputs/)", str(processed_csvs)),
-    (s3, "emerald", "YOLOv8n Weights", model_status),
+    (s2, "cyan", "CSV Reports (outputs/)", str(processed_csvs)),
+    (s3, "navy", "YOLOv8n Weights", model_status),
     (s4, "indigo", "Compute Device", compute_device),
 ]:
     with col:
@@ -341,8 +347,8 @@ c1, c2, c3 = st.columns(3, gap="medium")
 
 with c1:
     st.markdown("""
-    <div class="module-card">
-        <span class="badge badge-ok">Working</span>
+    <div class="module-card mod-vehicle">
+        <span class="badge badge-vehicle">Working</span>
         <div class="module-title">🚗 Vehicle Analytics</div>
         <p class="module-desc">
             YOLOv8n detection &amp; BoT-SORT tracking, 1-way / 2-way line counting,
@@ -355,8 +361,8 @@ with c1:
 
 with c2:
     st.markdown("""
-    <div class="module-card">
-        <span class="badge badge-exp">Experimental</span>
+    <div class="module-card mod-anpr">
+        <span class="badge badge-anpr">Experimental</span>
         <div class="module-title">🔢 ANPR System</div>
         <p class="module-desc">
             Multi-color &amp; edge plate candidate detection with EasyOCR,
@@ -369,8 +375,8 @@ with c2:
 
 with c3:
     st.markdown("""
-    <div class="module-card">
-        <span class="badge badge-exp">Experimental</span>
+    <div class="module-card mod-signs">
+        <span class="badge badge-signs">Experimental</span>
         <div class="module-title">🛑 Traffic Signs</div>
         <p class="module-desc">
             HSV color &amp; contour shape detector for stop, yield, warning,
@@ -387,8 +393,8 @@ p1, p2, p3 = st.columns(3, gap="medium")
 
 with p1:
     st.markdown("""
-    <div class="module-card muted">
-        <span class="badge badge-soon">Coming Soon</span>
+    <div class="module-card muted mod-parking">
+        <span class="badge badge-parking">Coming Soon</span>
         <div class="module-title">🅿️ Parking Monitor</div>
         <p class="module-desc">
             Spot occupancy detection and duration tracking (placeholder page only).
@@ -399,9 +405,9 @@ with p1:
 
 with p2:
     st.markdown("""
-    <div class="module-card muted">
-        <span class="badge badge-soon">Coming Soon</span>
-        <div class="module-title">🚨 Violations</div>
+    <div class="module-card muted mod-viol">
+        <span class="badge badge-viol">Coming Soon</span>
+        <div class="module-title">⚠️ Violations</div>
         <p class="module-desc">
             Red-light and stop-sign violation capture (placeholder page only).
         </p>
@@ -411,8 +417,8 @@ with p2:
 
 with p3:
     st.markdown("""
-    <div class="module-card muted">
-        <span class="badge badge-soon">Coming Soon</span>
+    <div class="module-card muted mod-dash">
+        <span class="badge badge-dash">Coming Soon</span>
         <div class="module-title">📊 Analytics Dashboard</div>
         <p class="module-desc">
             Historical trends and summary charts (placeholder page only).
