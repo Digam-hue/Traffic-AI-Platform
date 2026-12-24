@@ -10,9 +10,9 @@ backend_path = Path(__file__).parent.parent.parent.parent / "backend"
 sys.path.insert(0, str(backend_path))
 
 try:
-    from modules.anpr.plate_recognition import PlateDetector
-except ImportError:
-    st.error("ANPR module not found. Please check installation.")
+    from modules.anpr.plate_detector import PlateDetector
+except ImportError as e:
+    st.error(f"ANPR module failed to import: {e}")
     st.stop()
 
 st.set_page_config(page_title="ANPR System", page_icon="🔤", layout="wide")
@@ -95,6 +95,8 @@ if uploaded_file:
                     except Exception as e:
                         st.error(f"Error: {e}")
                         st.info("Make sure the required OCR backend is installed.")
+        else:
+            st.info("Video processing is not enabled on this page yet. Please upload an image.")
 
 else:
     st.info("👆 Please upload an image or video file")

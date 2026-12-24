@@ -6,9 +6,18 @@ import cv2
 import numpy as np
 from typing import List, Dict, Optional, Tuple
 import re
-import logging	
+import logging
 
 logger = logging.getLogger(__name__)
+
+
+def _use_gpu() -> bool:
+    """Return True only when CUDA is available."""
+    try:
+        import torch
+        return bool(torch.cuda.is_available())
+    except Exception:
+        return False
 
 
 class PlateDetector:
@@ -51,13 +60,15 @@ class PlateDetector:
         try:
             if self.ocr_backend == "easyocr":
                 import easyocr
-                self.ocr_reader = easyocr.Reader(['en'], gpu=True)
-                logger.info("EasyOCR initialized")
+                gpu_available = _use_gpu()
+                self.ocr_reader = easyocr.Reader(['en'], gpu=gpu_available)
+                logger.info(f"EasyOCR initialized (gpu={gpu_available})")
             
             elif self.ocr_backend == "paddleocr":
                 from paddleocr import PaddleOCR
-                self.ocr_reader = PaddleOCR(use_angle_cls=True, lang='en', use_gpu=True)
-                logger.info("PaddleOCR initialized")
+                gpu_available = _use_gpu()
+                self.ocr_reader = PaddleOCR(use_angle_cls=True, lang='en', use_gpu=gpu_available)
+                logger.info(f"PaddleOCR initialized (use_gpu={gpu_available})")
             
             elif self.ocr_backend == "tesseract":
                 import pytesseract
@@ -278,7 +289,7 @@ class PlateDetector:
                 }
         
         except Exception as e:
-            logger.debug(f"OCR error: {e}")
+            logger.warning(f"OCR error ({self.ocr_backend}): {e}")
         
         return None
     
@@ -314,10 +325,43 @@ class PlateDetector:
         
         return denoised
     
+    def _fix_digits_in_positions(self, text: str) -> str:
+        """
+        Convert common OCR lookalikes (O->0, I->1, S->5) ONLY at positions
+        where a matching plate format expects a digit.
+        """
+        digit_map = {'O': '0', 'I': '1', 'S': '5'}
+        d_char = r'[0-9OIS]'
+        # Ordered from most specific to simplest format.
+        # Each tuple is (segment_pattern, is_digit_slot)
+        formats = [
+            # Indian: AA DD AA DDDD (e.g. DL 01 AB 1234)
+            [('[A-Z]{2}', False), (f'{d_char}{{1,2}}', True), ('[A-Z]{1,2}', False), (f'{d_char}{{1,4}}', True)],
+            # Simple: AAA DDDD (e.g. ABC 1234)
+            [('[A-Z]{3}', False), (f'{d_char}{{3,4}}', True)],
+            # Alternative: DDD AAA DDDD
+            [(f'{d_char}{{1,3}}', True), ('[A-Z]{1,3}', False), (f'{d_char}{{1,4}}', True)],
+        ]
+
+        for fmt in formats:
+            # Build anchored regex with capturing groups separated by optional whitespace
+            regex = r'^(' + r')\s*('.join(part for part, _ in fmt) + r')$'
+            match = re.match(regex, text)
+            if match:
+                fixed_parts = []
+                for idx, (_, is_digit) in enumerate(fmt, start=1):
+                    part = match.group(idx)
+                    if is_digit:
+                        part = ''.join(digit_map.get(ch, ch) for ch in part)
+                    fixed_parts.append(part)
+                return ''.join(fixed_parts)
+
+        return text
+
     def _clean_plate_text(self, text: str) -> str:
         """
         Clean and format OCR text
-        Removes special characters, fixes common OCR errors
+        Removes special characters, fixes OCR errors only in digit positions
         
         Args:
             text: Raw OCR text
@@ -331,8 +375,8 @@ class PlateDetector:
         # Remove extra spaces
         text = ' '.join(text.split())
         
-        # Common OCR corrections
-        text = text.replace('O', '0').replace('I', '1').replace('S', '5')
+        # Position-aware OCR digit corrections
+        text = self._fix_digits_in_positions(text)
         
         # Validate against patterns
         for pattern in self.plate_patterns:
@@ -378,23 +422,28 @@ class PlateDetector:
         
         return results
     
+    def _normalize_plate(self, plate: str) -> str:
+        """Uppercase and strip whitespace for consistent matching."""
+        return re.sub(r'\s+', '', plate.upper())
+
     def _check_plate_status(self, plate_text: str) -> str:
         """Check if plate is in blacklist or whitelist"""
-        if plate_text in self.blacklist:
+        normalized = self._normalize_plate(plate_text)
+        if normalized in self.blacklist:
             return 'BLACKLIST'
-        elif plate_text in self.whitelist:
+        elif normalized in self.whitelist:
             return 'WHITELIST'
         else:
             return 'NORMAL'
     
     def add_to_blacklist(self, plate: str):
         """Add plate to blacklist"""
-        self.blacklist.add(plate.upper())
+        self.blacklist.add(self._normalize_plate(plate))
         logger.info(f"Added to blacklist: {plate}")
     
     def add_to_whitelist(self, plate: str):
         """Add plate to whitelist"""
-        self.whitelist.add(plate.upper())
+        self.whitelist.add(self._normalize_plate(plate))
         logger.info(f"Added to whitelist: {plate}")
     
     def draw_results(self, frame: np.ndarray, results: List[Dict]) -> np.ndarray:
