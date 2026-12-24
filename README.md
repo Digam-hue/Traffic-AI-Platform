@@ -1,516 +1,131 @@
-# 🚦 Traffic AI Platform
+# Traffic AI Platform
 
-**Enterprise-Grade Computer Vision System for Intelligent Traffic Management**
+A Python and Streamlit computer vision project combining YOLOv8 vehicle tracking/counting, rule-based license plate detection with OCR, and color/shape-based traffic sign detection.
 
-A comprehensive, production-ready platform that combines multiple AI-powered traffic analysis modules into one unified system.
+![Vehicle Analytics Demo](docs/demo/vehicle_analytics_demo.gif)
 
----
+| Vehicle Analytics (annotated frame, plate areas blurred) | ANPR (synthetic plate test) | Traffic Signs (synthetic shape test) |
+|---|---|---|
+| ![Vehicle Analytics Frame](docs/demo/vehicle_analytics_frame.jpg) | ![ANPR Synthetic Demo](docs/demo/anpr_synthetic_demo.jpg) | ![Traffic Signs Synthetic Demo](docs/demo/traffic_signs_synthetic_demo.jpg) |
 
-## 🌟 Features
-
-### ✅ **Vehicle Analytics**
-- Real-time vehicle counting (cars, trucks, buses, motorcycles)
-- Speed estimation with pixel-to-meter calibration
-- Multi-lane tracking (1-way and 2-way roads)
-- Automated violation detection and reporting
-- Smart vehicle classification refinement
-
-### ✅ **ANPR (Automatic Number Plate Recognition)**
-- License plate detection from vehicles
-- Multi-backend OCR (EasyOCR, PaddleOCR, Tesseract)
-- Blacklist/whitelist management
-- Stolen vehicle alerts
-- Access control integration
-
-### ✅ **Traffic Sign Detection**
-- Detects 40+ sign types
-- Speed limit recognition
-- Warning and regulatory signs
-- Auto-updates speed limits
-- Compliance monitoring
-
-### 🔜 **Coming Soon**
-- Smart Parking Management
-- Red Light Violation Detection
-- Pedestrian Safety System
-- Incident Detection & Alerts
-- Predictive Traffic Analytics
+*Real plate/bumper regions in the Vehicle Analytics demo media are Gaussian-blurred. ANPR and Traffic Signs screenshots use synthetic inputs because no suitable close-up plate or road-sign footage was available in the sample videos.*
 
 ---
 
-## 🏗️ Architecture
+## What Works
 
-```
-traffic-ai-platform/
-├── backend/
-│   ├── api/                    # FastAPI endpoints (future)
-│   ├── core/                   # Configuration & utilities
-│   ├── modules/
-│   │   ├── vehicle_analytics/  # Vehicle counting & speed
-│   │   ├── anpr/              # License plate recognition
-│   │   ├── traffic_signs/     # Sign detection
-│   │   ├── parking/           # Parking management
-│   │   ├── violations/        # Violation detection
-│   │   ├── pedestrian/        # Pedestrian safety
-│   │   └── incidents/         # Incident detection
-│   ├── models/                # Data models & schemas
-│   ├── services/              # Business logic services
-│   └── utils/                 # Helper functions
-├── frontend/
-│   └── streamlit_app/         # Web interface
-│       ├── Home.py           # Main dashboard
-│       └── pages/            # Module-specific pages
-├── ml_models/                 # Pre-trained AI models
-├── database/                  # Database schemas & migrations
-├── docker/                    # Docker configurations
-├── configs/                   # Configuration files
-├── tests/                     # Unit & integration tests
-└── docs/                      # Documentation
+### 1. Vehicle Analytics (`pages/1_Vehicle_Analytics.py`)
+- Detects and tracks `car`, `motorcycle`, `bus`, and `truck` using **YOLOv8n** (`ml_models/yolov8n.pt`) and Ultralytics BoT-SORT tracking (`lapx`).
+- Counts vehicles crossing user-defined lines (1-way or 2-way).
+- Reads the video's real FPS from OpenCV metadata (with a fallback warning to `30.0` FPS if unreadable).
+- Estimates vehicle speed from pixel displacement divided by a user-supplied `pixels_per_meter` calibration value. **Speeds are uncalibrated estimates** unless `pixels_per_meter` matches the camera perspective.
+- Throttles live UI metric updates to every 10 frames during processing.
+- Re-encodes processed output videos to H.264 (`libx264`, `yuv420p`, `+faststart`) via `ffmpeg` so they play in the browser inside `st.video()`.
+- Exports both a **vehicle count summary CSV** (`*_counts.csv`) and a **speed violations CSV** (`*.csv`).
+- Surfaces detection/tracking exceptions instead of silently returning empty detections.
 
-```
+**Tested result on `cars.mp4` (1280×720, 30 FPS, 368 frames, CPU-only):**
+- Processed all 368 frames in ~2m 17s (~2.7 FPS on CPU).
+- Full clip system count: `64` (`car: 61, truck: 2, bus: 1, motorcycle: 0`).
+- **Spot-check manual count (frames 0–90, 3.0s, line `y=480`):**
+  - Manual visual count: **17–18 vehicles** (including 1 motorcycle near frame 24 and 1 partially occluded SUV on the right edge at frame 0).
+  - System count: **14 vehicles** (`car: 14, motorcycle: 0`).
+  - Known misses on this clip: a fast motorcycle, some vehicles near the right tree occlusion, and occasional missed detections across frames (e.g., white SUV at frame 180, dark minivan at frame 255, red hatchback at frame 285).
+- Uncalibrated speed estimates (`20.0 px/m`) reported unrealistic values (up to ~180–195 km/h) because perspective changes pixel scale from the top to the bottom of the frame.
+
+### 2. ANPR (`pages/2_ANPR.py`) — Experimental
+- Rule-based candidate plate region detection (HSV yellow/white color segmentation + Canny edge rectangle contours; ML plate detector is not implemented and `ml_models/license_plate_detector.pt` is empty).
+- OCR via **EasyOCR** (tested on CPU with `Pillow<10.0`), with PaddleOCR and Tesseract options (Tesseract requires the OS `tesseract-ocr` binary, which is not installed here).
+- Auto-detects CUDA availability instead of hardcoding GPU mode.
+- Position-aware OCR digit correction (`O→0`, `I→1`, `S→5` only in digit slots of anchored plate patterns, preserving letters in letter slots).
+- Normalized blacklist/whitelist matching (ignores case and spaces).
+- Supports **image uploads** and **sampled video scans** (every Nth frame on CPU), with **CSV download** of detections.
+- **Test status:** Verified end-to-end on a synthetic plate image (`DL01AB1234` detected at `0.65` confidence and flagged as `BLACKLIST`), and all 8 position-aware OCR cleaning cases passed. Real video frames tested (`cars.mp4`, `motorbikes-1.mp4`) produced no readable OCR hits because plates were too small/distant/blurry for the contour heuristic.
+
+### 3. Traffic Signs (`pages/3_Traffic_Signs.py`) — Experimental
+- Rule-based HSV color segmentation + contour shape analysis for:
+  - Red octagon → `stop`
+  - Red triangle → `yield`
+  - Yellow triangle → `warning`
+  - Red circle → `red circle sign (unclassified)`
+- Supports **image uploads** and **sampled video scans** (every Nth frame on CPU), with **CSV download** of detections.
+- **Test status:** Verified on synthetic geometric shapes (note: the heuristic polygon approximation `0.04 * perimeter` and circularity `> 0.7` overlap, so both the synthetic red circle and red octagon produced both `stop` and `red circle sign (unclassified)`). On real sample footage without close-up road signs (`bikes.mp4`), yellow tree foliage triggered false `warning` detections.
+
+### Not Implemented / Unfinished
+- **Pages 4–6** (`Parking Monitor`, `Violations`, `Analytics Dashboard`) are **Coming Soon** placeholders. Hardcoded mock metrics on `Analytics Dashboard` were removed.
+- **Speed limit reading** (`_extract_speed_limit` in `sign_detector.py`) always returns `None`; red circles are labeled `red circle sign (unclassified)`.
+- **FastAPI backend** (`backend/api/`) is **unfinished and out of scope** for this Streamlit revival (`dependencies.py` does not define the helpers imported by routes, several routes return mock data, and `ml_models/traffic_sign_classifier.h5` is empty).
+- Several modules in `backend/` and `frontend/streamlit_app/components/` are empty (0-byte) placeholders.
 
 ---
 
-## 🚀 Quick Start
+## Setup (Tested on Linux, Python 3.10.12)
 
 ### Prerequisites
+- **Python 3.10 or 3.11** (`torch==2.0.1` is incompatible with Python 3.12+ and NumPy 2.x).
+- **`ffmpeg`** on `PATH` (for browser-playable H.264 output in Vehicle Analytics).
+- *(Optional)* `tesseract-ocr` OS package if you want to use the `tesseract` OCR backend.
 
-- Python 3.8 or higher
-- 8GB RAM minimum (16GB recommended)
-- (Optional) NVIDIA GPU for faster processing
-
-### Installation
-
-#### 1. Clone Repository
+### Install
 ```bash
-git clone <repository-url>
-cd traffic-ai-platform
-```
+# Create a fresh virtual environment with Python 3.10
+python3.10 -m venv .venv
+source .venv/bin/activate
 
-#### 2. Create Virtual Environment
-```bash
-python -m venv venv
-
-# On Linux/Mac
-source venv/bin/activate
-
-# On Windows
-venv\Scripts\activate
-```
-
-#### 3. Install Dependencies
-```bash
+# Install pinned dependencies (includes numpy<2, Pillow<10 for EasyOCR, and lapx for tracking)
 pip install -r requirements.txt
 ```
 
-#### 4. Download AI Models
-```bash
-# YOLOv8 will auto-download on first run
-# For ANPR, OCR models will download automatically
-```
+> **Note:** On CPU-only machines, installing `torch==2.0.1` from default PyPI downloads large CUDA 11.7 runtime wheels. Everything still runs on CPU, or you can install CPU-only PyTorch wheels from `https://download.pytorch.org/whl/cpu` first if you want a smaller environment.
 
-#### 5. Configure Environment
-```bash
-cp .env.example .env
-# Edit .env file with your settings
-```
+### Model Weights
+Place `yolov8n.pt` in `ml_models/yolov8n.pt` (ignored by git via `*.pt`). Ultralytics will provide YOLOv8n weights on demand if downloaded separately (`from ultralytics import YOLO; YOLO('yolov8n.pt')`). EasyOCR downloads its English recognition model automatically on first run.
 
-### Running the Application
-
-#### Launch Streamlit Interface
+### Run the App
 ```bash
 cd frontend/streamlit_app
 streamlit run Home.py
 ```
+Open `http://localhost:8501` in your browser.
 
-The application will open in your browser at `http://localhost:8501`
-
----
-
-## 📖 Usage Guide
-
-### Vehicle Analytics Module
-
-#### Step 1: Configure Settings
-1. Open the Vehicle Analytics page
-2. Select road layout (1-way or 2-way)
-3. Adjust AI confidence threshold (0.3 recommended)
-4. Set speed limit for your location
-
-#### Step 2: Calibrate Speed Estimation
-**Important**: Accurate calibration is crucial for reliable speed measurements.
-
-**Method**: Measure a known distance in your video
-1. Identify a known distance (e.g., lane markings are typically 3-5 meters)
-2. Count pixels between the same points in your video
-3. Calculate: **PPM = pixels ÷ meters**
-
-**Example**:
-- Lane marking length: 5 meters
-- Pixels measured: 100 pixels
-- PPM = 100 ÷ 5 = **20 pixels per meter**
-
-#### Step 3: Upload Video
-- Supported formats: MP4, MOV, AVI
-- Recommended: 1080p @ 30fps
-- Best camera angle: 30-45° from horizontal
-
-#### Step 4: Process & Download
-1. Click "Start AI Analysis"
-2. Wait for processing
-3. Download annotated video and violation report
-
-### ANPR Module
-
-#### Setup
-1. Navigate to ANPR page
-2. Enable ANPR detection
-3. Select OCR backend (EasyOCR recommended)
-
-#### Add Blacklist/Whitelist
-```python
-# In configuration or via UI
-blacklist = ["ABC123", "XYZ789"]  # Stolen vehicles
-whitelist = ["GOV001", "POLICE1"] # Authorized vehicles
-```
-
-#### Process Video
-Upload video containing vehicles with visible license plates
-
-### Traffic Sign Detection
-
-#### Usage
-1. Navigate to Traffic Signs page
-2. Upload video with traffic signs
-3. System will detect and classify signs
-4. Speed limits auto-update vehicle analytics
-
----
-
-## ⚙️ Configuration
-
-### Environment Variables
-
-Edit `.env` file:
-
+### Run Tests
 ```bash
-# Application
-APP_NAME=Traffic AI Platform
-ENVIRONMENT=production
-DEBUG=False
-
-# Models
-YOLO_MODEL_PATH=./ml_models/yolov8n.pt
-CONFIDENCE_THRESHOLD=0.3
-ENABLE_GPU=False
-
-# Speed Calibration
-DEFAULT_PPM=20
-DEFAULT_SPEED_LIMIT=60
-DEFAULT_FPS=30
-
-# Feature Flags
-ENABLE_ANPR=True
-ENABLE_TRAFFIC_SIGNS=True
-ENABLE_PARKING=False
-ENABLE_VIOLATIONS=True
+pytest tests/ -v
 ```
 
-### Module Configuration
-
-**Vehicle Analytics**
-```python
-config = {
-    "num_roads": 2,              # 1 or 2 way road
-    "use_custom_logic": True,    # Enable classification refinement
-    "confidence": 0.3,           # Detection confidence
-    "area_threshold": 15000,     # Size threshold for trucks
-    "ppm": 20,                   # Pixels per meter
-    "speed_limit": 60            # Speed limit in km/h
-}
+Latest verified test output:
 ```
-
-**ANPR System**
-```python
-anpr_config = {
-    "detection_method": "cascade",  # or "yolo"
-    "ocr_backend": "easyocr",      # or "paddleocr", "tesseract"
-}
+tests/test_anpr.py::test_plate_detection SKIPPED (OCR backend required)
+tests/test_anpr.py::test_plate_validation PASSED
+tests/test_vehicle_detection.py::test_detector_initialization PASSED
+tests/test_vehicle_detection.py::test_detection_on_empty_frame PASSED
+tests/test_vehicle_detection.py::test_detection_accuracy SKIPPED (Requires test video)
+3 passed, 2 skipped, 4 warnings in 10.94s
 ```
 
 ---
 
-## 🎯 Real-World Applications
+## Limitations Summary
 
-### Smart City Traffic Management
-- Monitor traffic flow in real-time
-- Identify congestion hotspots
-- Optimize signal timing
-- Generate traffic reports
-
-### Highway Toll Collection
-- Automated license plate recognition
-- Distance-based toll calculation
-- Stolen vehicle detection
-- No-stop electronic toll collection
-
-### Parking Management
-- Real-time spot availability
-- Automated billing via ANPR
-- Overstay detection
-- Revenue optimization
-
-### Speed Enforcement
-- Automated speed violation detection
-- Evidence capture (video + timestamp)
-- Generate tickets with plate info
-- Integration with law enforcement
-
-### Security & Access Control
-- Authorized vehicle recognition
-- Restricted area enforcement
-- Visitor tracking
-- Emergency vehicle priority
+- **CPU throughput:** Vehicle Analytics ran at ~2.7 FPS on 720p footage on CPU.
+- **Speed estimation:** Single scalar `pixels_per_meter` without perspective homography produces inaccurate speeds across depth.
+- **Vehicle counting:** YOLOv8n misses small/fast motorcycles and partially occluded vehicles near frame edges or trees.
+- **ANPR:** Heuristic contour/color plate localization only; not evaluated on a real license plate dataset. `ml_models/license_plate_detector.pt` is empty.
+- **Traffic signs:** Color/shape rules produce false positives on similarly colored background objects (e.g., yellow leaves), cannot read speed limit numbers, and do not detect blue/pedestrian/school-zone signs. `ml_models/traffic_sign_classifier.h5` is empty.
+- **Duplicate/older packages:** `requirements.txt` still contains packages used only by the unfinished FastAPI/DB/storage code; none were removed yet until you decide whether to keep the backend scaffolding.
+- **OpenCV wheel overlap:** `paddleocr==2.7.3` pins `opencv-python==4.6.0.66` while `easyocr==1.7.0` installs `opencv-python-headless==4.11.0.86`; in the current `.venv`, `cv2.__version__` resolves to `4.11.0` and works with `numpy==1.26.4`.
 
 ---
 
-## 📊 Output Files
+## License Notice
 
-### Processed Video (.mp4)
-- Annotated bounding boxes
-- Vehicle IDs and speeds
-- Color-coded classifications
-- Count statistics overlay
+The previous README listed MIT, but this repository currently has **no `LICENSE` file**, and it depends on **Ultralytics YOLOv8 (`ultralytics==8.0.200`)**, which is licensed under **AGPL-3.0** by default (including its pretrained COCO weights).
 
-### Violation Report (.csv)
-```csv
-Vehicle ID,Type,Speed (km/h),Speed Limit,Timestamp
-123,car,85,60,2026-01-27 14:30:15
-456,truck,72,60,2026-01-27 14:31:42
-```
+Key dependency licenses checked in `.venv`:
+- `ultralytics==8.0.200`: **AGPL-3.0**
+- `torch==2.0.1` / `torchvision==0.15.2`: BSD-3 / BSD
+- `lapx==0.13.1`, `opencv-python==4.6.0.66`, `fastapi==0.104.1`, `sqlalchemy==2.0.23`: MIT
+- `easyocr==1.7.0`, `paddleocr==2.7.3`, `pytesseract==0.3.10`, `streamlit==1.28.1`, `opencv-python-headless==4.11.0.86`: Apache 2.0
+- `Pillow==9.5.0`: HPND
 
-### Analytics Report (.json) - Coming Soon
-```json
-{
-  "total_vehicles": 1234,
-  "by_type": {
-    "car": 890,
-    "truck": 234,
-    "motorcycle": 110
-  },
-  "violations": 45,
-  "avg_speed": 52.3
-}
-```
-
----
-
-## 🔧 Advanced Usage
-
-### Custom Mask (Region of Interest)
-
-Create a mask to focus on specific road areas:
-
-```python
-import cv2
-import numpy as np
-
-# Create mask (same size as video)
-mask = np.zeros((1080, 1920, 3), dtype=np.uint8)
-
-# Define polygon for road area
-road_area = np.array([[100, 500], [800, 500], [1200, 1000], [0, 1000]])
-
-# Fill polygon with white
-cv2.fillPoly(mask, [road_area], (255, 255, 255))
-
-# Save mask
-cv2.imwrite("road_mask.png", mask)
-```
-
-Upload this mask in the UI to exclude sky, buildings, etc.
-
-### Batch Processing
-
-Process multiple videos:
-
-```python
-from backend.modules.vehicle_analytics.processor import VideoProcessor
-
-processor = VideoProcessor(enable_vehicle_analytics=True)
-
-videos = ["video1.mp4", "video2.mp4", "video3.mp4"]
-
-for video in videos:
-    for result in processor.process_video(video, config=config):
-        if isinstance(result, tuple):
-            output_vid, output_csv = result
-            print(f"Completed: {video}")
-```
-
----
-
-## 🧪 Testing
-
-Run tests:
-```bash
-pytest tests/
-```
-
-Test specific module:
-```bash
-pytest tests/test_vehicle_detection.py -v
-```
-
----
-
-## 📈 Performance Optimization
-
-### For CPU Processing
-- Use YOLOv8n (nano) model for fastest speed
-- Reduce video resolution if needed
-- Process every 2nd frame for 2x speedup
-
-### For GPU Processing
-```bash
-# Install CUDA-enabled PyTorch
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118
-
-# Enable GPU in .env
-ENABLE_GPU=True
-```
-
-### Parallel Processing
-Process multiple videos simultaneously using workers
-
----
-
-## 🐳 Docker Deployment
-
-### Build Image
-```bash
-cd docker/
-docker build -t traffic-ai-platform -f Dockerfile.backend .
-```
-
-### Run Container
-```bash
-docker run -p 8501:8501 -v ./storage:/app/storage traffic-ai-platform
-```
-
-### Docker Compose
-```bash
-docker-compose up -d
-```
-
----
-
-## 🛠️ Troubleshooting
-
-### Issue: Speeds are too high
-**Solution**: Decrease PPM value (pixels per meter)
-
-### Issue: Speeds are too low
-**Solution**: Increase PPM value
-
-### Issue: Too many false detections
-**Solution**: Increase confidence threshold (0.3 → 0.5)
-
-### Issue: Missing detections
-**Solution**: Decrease confidence threshold (0.3 → 0.2)
-
-### Issue: Poor plate recognition
-**Solution**: 
-- Ensure good lighting
-- Higher resolution video
-- Try different OCR backend
-
-### Issue: Slow processing
-**Solution**:
-- Use GPU if available
-- Reduce video resolution
-- Use YOLOv8n instead of larger models
-
----
-
-## 📝 Roadmap
-
-### Phase 1 (Current) ✅
-- [x] Vehicle counting
-- [x] Speed estimation
-- [x] ANPR (basic)
-- [x] Traffic signs (basic)
-- [x] Streamlit UI
-
-### Phase 2 (Q1 2026)
-- [ ] Parking management
-- [ ] Red light violation detection
-- [ ] Pedestrian detection
-- [ ] FastAPI backend
-- [ ] Database integration
-
-### Phase 3 (Q2 2026)
-- [ ] Real-time camera support (RTSP)
-- [ ] Multi-camera coordination
-- [ ] Predictive analytics
-- [ ] Mobile app
-- [ ] Cloud deployment
-
-### Phase 4 (Q3 2026)
-- [ ] Incident detection
-- [ ] Traffic flow prediction
-- [ ] Integration with city systems
-- [ ] Advanced reporting dashboard
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please:
-1. Fork the repository
-2. Create a feature branch
-3. Commit your changes
-4. Push to the branch
-5. Create a Pull Request
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see LICENSE file for details.
-
----
-
-## 📧 Support
-
-For issues, questions, or feature requests:
-- Open an issue on GitHub
-- Email: support@example.com
-- Documentation: https://docs.example.com
-
----
-
-## 🙏 Acknowledgments
-
-- **Ultralytics YOLOv8**: Object detection
-- **DeepSORT**: Multi-object tracking
-- **EasyOCR**: License plate OCR
-- **Streamlit**: Web interface
-- **OpenCV**: Computer vision operations
-
----
-
-## 📊 Performance Benchmarks
-
-| Module | FPS (CPU) | FPS (GPU) | Accuracy |
-|--------|-----------|-----------|----------|
-| Vehicle Detection | 25 | 60 | 92% |
-| Speed Estimation | 25 | 60 | 85% |
-| ANPR | 15 | 35 | 78% |
-| Traffic Signs | 20 | 45 | 88% |
-
-*Benchmarks on 1080p video, Intel i7, NVIDIA RTX 3060*
-
----
-
-**Built with ❤️ for Smart Cities**
+If you publish this project with Ultralytics YOLOv8, review AGPL-3.0 compliance (or purchase an Ultralytics enterprise license / switch to a permissively licensed detector).
