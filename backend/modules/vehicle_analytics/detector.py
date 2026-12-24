@@ -32,8 +32,9 @@ class VehicleDetector:
             7: 'truck'
         }
     
-    def detect(self, frame: np.ndarray, track: bool = True) -> List[Dict]:
+    def detect(self, frame: np.ndarray, track: bool = True, min_y_ratio: float = 0.0) -> List[Dict]:
         detections = []
+        min_y = frame.shape[0] * max(0.0, min(float(min_y_ratio), 0.9))
         try:
             if track:
                 results = self.model.track(frame, persist=True, conf=self.confidence, 
@@ -53,9 +54,13 @@ class VehicleDetector:
                         track_ids = result.boxes.id.cpu().numpy().astype(int)
                     
                     for i in range(len(boxes)):
+                        bbox = boxes[i].tolist()
+                        # Ignore tiny distant detections above the horizon threshold
+                        if min_y > 0 and bbox[3] < min_y:
+                            continue
                         class_id = class_ids[i]
                         detection = {
-                            'bbox': boxes[i].tolist(),
+                            'bbox': bbox,
                             'confidence': float(confidences[i]),
                             'class_id': int(class_id),
                             'class_name': self.vehicle_classes.get(class_id, 'unknown')

@@ -111,30 +111,56 @@ if source_type == "Upload File":
 elif source_type == "RTSP Stream":
     rtsp_url = st.sidebar.text_input("RTSP URL", "rtsp://example.com/stream")
 
-# 2. Line Configuration (The New Part)
+# 2. Line Configuration
 st.sidebar.subheader("🛣️ Road & Lines Setup")
 road_type = st.sidebar.selectbox("Road Type", ["2-way", "1-way"])
+auto_lines = st.sidebar.checkbox(
+    "Auto-place lines from video size", value=True,
+    help="Places counting lines proportionally at 65% height so they fit any resolution."
+)
 
-st.sidebar.info("Adjust coordinates to match your video resolution (usually 1920x1080 or 1280x720).")
+if not auto_lines:
+    st.sidebar.info("Adjust coordinates to match your video resolution.")
+    st.sidebar.markdown("**Line 1 (e.g., Left Lane)**")
+    l1_x1 = st.sidebar.number_input("L1 Start X", 0, 3840, 100)
+    l1_y1 = st.sidebar.number_input("L1 Start Y", 0, 2160, 500)
+    l1_x2 = st.sidebar.number_input("L1 End X", 0, 3840, 900)
+    l1_y2 = st.sidebar.number_input("L1 End Y", 0, 2160, 500)
 
-# Line 1 Settings (Usually Left Lane / Incoming)
-st.sidebar.markdown("**Line 1 (e.g., Left Lane)**")
-l1_x1 = st.sidebar.number_input("L1 Start X", 0, 3840, 100)
-l1_y1 = st.sidebar.number_input("L1 Start Y", 0, 2160, 500)
-l1_x2 = st.sidebar.number_input("L1 End X", 0, 3840, 900)
-l1_y2 = st.sidebar.number_input("L1 End Y", 0, 2160, 500)
-
-# Line 2 Settings (Usually Right Lane / Outgoing)
-st.sidebar.markdown("**Line 2 (e.g., Right Lane)**")
-l2_x1 = st.sidebar.number_input("L2 Start X", 0, 3840, 950)
-l2_y1 = st.sidebar.number_input("L2 Start Y", 0, 2160, 500)
-l2_x2 = st.sidebar.number_input("L2 End X", 0, 3840, 1800)
-l2_y2 = st.sidebar.number_input("L2 End Y", 0, 2160, 500)
+    if road_type == "2-way":
+        st.sidebar.markdown("**Line 2 (e.g., Right Lane)**")
+        l2_x1 = st.sidebar.number_input("L2 Start X", 0, 3840, 950)
+        l2_y1 = st.sidebar.number_input("L2 Start Y", 0, 2160, 500)
+        l2_x2 = st.sidebar.number_input("L2 End X", 0, 3840, 1800)
+        l2_y2 = st.sidebar.number_input("L2 End Y", 0, 2160, 500)
 
 # 3. Detection Settings
 st.sidebar.subheader("🧠 AI Settings")
+models_dir = project_root / "ml_models"
+available_models = sorted(
+    [p for p in models_dir.glob("*.pt") if p.stat().st_size > 0],
+    key=lambda p: p.name
+) if models_dir.exists() else []
+model_names = [p.name for p in available_models]
+default_idx = model_names.index("yolov8n.pt") if "yolov8n.pt" in model_names else 0
+selected_model_name = st.sidebar.selectbox(
+    "YOLO Model Weights",
+    model_names if model_names else ["yolov8n.pt"],
+    index=default_idx,
+    help="Drop any .pt weights file (e.g. best.pt or yolov8s.pt) into ml_models/."
+)
+selected_model_path = str(models_dir / selected_model_name)
+
 confidence = st.sidebar.slider("Confidence", 0.1, 1.0, 0.3, 0.05)
 enable_tracking = st.sidebar.checkbox("Enable Tracking", value=True)
+min_y_ratio = st.sidebar.slider(
+    "Ignore detections above top % (horizon filter)", 0, 60, 0, 5,
+    help="Filters out tiny distant vehicles near the sky/bridge."
+) / 100.0
+mask_file = st.sidebar.file_uploader(
+    "Optional ROI Mask (PNG/JPG)", type=['png', 'jpg', 'jpeg'],
+    help="White areas are analyzed; black areas (trees, sky, opposite lanes) are ignored."
+)
 frame_step = st.sidebar.slider(
     "Process every Nth frame", 1, 10, 2,
     help="2 = twice as fast on CPU; 1 = process every frame."
@@ -190,16 +216,9 @@ with col1:
             try:
                 with st.spinner("Initializing AI Models..."):
                     # 1. Setup Detector
-                    detector = VehicleDetector(confidence=confidence)
+                    detector = VehicleDetector(model_path=selected_model_path, confidence=confidence)
                     
-                    # 2. Setup Counter with User Defined Lines
-                    counting_lines = [
-                        {'name': 'Line 1 (Left)', 'start': (l1_x1, l1_y1), 'end': (l1_x2, l1_y2)},
-                        {'name': 'Line 2 (Right)', 'start': (l2_x1, l2_y1), 'end': (l2_x2, l2_y2)}
-                    ]
-                    counter = VehicleCounter(counting_lines, road_type)
-                    
-                    # 3. Open Video
+                    # 2. Open Video first so auto-lines and ROI mask match its resolution
                     cap = cv2.VideoCapture(video_path)
                     if not cap.isOpened():
                         st.error("Could not open video source.")
@@ -208,6 +227,39 @@ with col1:
                     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
                     raw_total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
                     raw_fps = cap.get(cv2.CAP_PROP_FPS)
+
+                    # 3. Setup Counting Lines (proportional or manual)
+                    if auto_lines:
+                        base_y = int(height * 0.65)
+                        if road_type == "1-way":
+                            counting_lines = [
+                                {'name': 'Line 1 (Left)', 'start': (int(width * 0.10), base_y), 'end': (int(width * 0.90), base_y)}
+                            ]
+                        else:
+                            counting_lines = [
+                                {'name': 'Line 1 (Left)', 'start': (int(width * 0.05), base_y), 'end': (int(width * 0.48), base_y)},
+                                {'name': 'Line 2 (Right)', 'start': (int(width * 0.52), base_y), 'end': (int(width * 0.95), base_y)},
+                            ]
+                    else:
+                        counting_lines = [
+                            {'name': 'Line 1 (Left)', 'start': (l1_x1, l1_y1), 'end': (l1_x2, l1_y2)}
+                        ]
+                        if road_type == "2-way":
+                            counting_lines.append(
+                                {'name': 'Line 2 (Right)', 'start': (l2_x1, l2_y1), 'end': (l2_x2, l2_y2)}
+                            )
+                    counter = VehicleCounter(counting_lines, road_type)
+
+                    # Decode optional ROI mask once and resize to video dimensions
+                    roi_mask = None
+                    if mask_file is not None:
+                        mask_bytes = np.asarray(bytearray(mask_file.getvalue()), dtype=np.uint8)
+                        decoded_mask = cv2.imdecode(mask_bytes, cv2.IMREAD_COLOR)
+                        if decoded_mask is None:
+                            st.warning("Could not decode ROI mask image; processing full frame.")
+                        else:
+                            roi_mask = cv2.resize(decoded_mask, (width, height))
+
                     fps, total_frames, used_fallback = probe_video_metadata(video_path, raw_fps, raw_total_frames)
                     if used_fallback:
                         st.warning(
@@ -256,8 +308,9 @@ with col1:
                             break
                         raw_frame_idx += 1
 
-                        # AI Detection
-                        detections = detector.detect(frame, track=enable_tracking)
+                        # Apply optional ROI mask for detection only; draw on clean original frame
+                        detect_frame = cv2.bitwise_and(frame, roi_mask) if roi_mask is not None else frame
+                        detections = detector.detect(detect_frame, track=enable_tracking, min_y_ratio=min_y_ratio)
                         
                         # Update Logic
                         counter.update(detections)
