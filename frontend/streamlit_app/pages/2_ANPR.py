@@ -2,6 +2,9 @@
 import streamlit as st
 import cv2
 import numpy as np
+import csv
+import io
+import tempfile
 from pathlib import Path
 import sys
 
@@ -31,6 +34,20 @@ ocr_backend = st.sidebar.selectbox(
 )
 
 confidence = st.sidebar.slider("Detection Confidence", 0.1, 1.0, 0.5, 0.05)
+frame_step = st.sidebar.slider("Video: process every Nth frame", 1, 60, 15, help="Higher values run faster on CPU")
+
+@st.cache_resource
+def load_plate_detector(backend_name: str, conf: float):
+    return PlateDetector(ocr_backend=backend_name, confidence=conf)
+
+def rows_to_csv(rows: list) -> bytes:
+    buf = io.StringIO()
+    fieldnames = ['frame', 'text', 'confidence', 'status', 'alert', 'bbox']
+    writer = csv.DictWriter(buf, fieldnames=fieldnames)
+    writer.writeheader()
+    for row in rows:
+        writer.writerow(row)
+    return buf.getvalue().encode('utf-8')
 
 # Blacklist management
 st.sidebar.subheader("Blacklist Management")
@@ -63,8 +80,10 @@ if uploaded_file:
             if st.button("🔍 Detect Plates"):
                 with st.spinner("Processing..."):
                     try:
-                        # Initialize detector
-                        detector = PlateDetector(ocr_backend=ocr_backend, confidence=confidence)
+                        # Initialize detector (cached per backend/confidence)
+                        detector = load_plate_detector(ocr_backend, confidence)
+                        detector.blacklist.clear()
+                        detector.whitelist.clear()
                         
                         # Add blacklist
                         blacklist = [p.strip() for p in blacklist_input.split('\n') if p.strip()]
@@ -89,14 +108,103 @@ if uploaded_file:
                                 if result['status'] == 'BLACKLIST':
                                     st.error("⚠️ BLACKLIST ALERT!")
                             
-                            if not results:
+                            if results:
+                                csv_rows = [
+                                    {
+                                        'frame': 0,
+                                        'text': r['text'],
+                                        'confidence': f"{r['confidence']:.4f}",
+                                        'status': r['status'],
+                                        'alert': r['alert'],
+                                        'bbox': r['bbox'],
+                                    }
+                                    for r in results
+                                ]
+                                st.download_button(
+                                    "📥 Download Detections CSV",
+                                    data=rows_to_csv(csv_rows),
+                                    file_name="anpr_detections.csv",
+                                    mime="text/csv",
+                                )
+                            else:
                                 st.info("No plates detected. Try adjusting confidence threshold.")
                     
                     except Exception as e:
                         st.error(f"Error: {e}")
                         st.info("Make sure the required OCR backend is installed.")
         else:
-            st.info("Video processing is not enabled on this page yet. Please upload an image.")
+            st.info(f"Uploaded video: `{uploaded_file.name}`. Click below to sample every {frame_step}th frame on CPU.")
+            if st.button("🔍 Scan Video for Plates"):
+                temp_video = None
+                try:
+                    tfile = tempfile.NamedTemporaryFile(delete=False, suffix='.mp4')
+                    tfile.write(uploaded_file.getvalue())
+                    tfile.close()
+                    temp_video = Path(tfile.name)
+
+                    with st.spinner("Initializing OCR and scanning sampled frames..."):
+                        detector = load_plate_detector(ocr_backend, confidence)
+                        detector.blacklist.clear()
+                        detector.whitelist.clear()
+                        blacklist = [p.strip() for p in blacklist_input.split('\n') if p.strip()]
+                        for plate in blacklist:
+                            detector.add_to_blacklist(plate)
+
+                        cap = cv2.VideoCapture(str(temp_video))
+                        if not cap.isOpened():
+                            st.error("Could not open uploaded video.")
+                            st.stop()
+                        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                        progress = st.progress(0)
+                        csv_rows = []
+                        sample_annotated = None
+                        frame_idx = 0
+                        scanned = 0
+
+                        while cap.isOpened():
+                            ret, frame = cap.read()
+                            if not ret:
+                                break
+                            if frame_idx % frame_step == 0:
+                                results = detector.process_frame(frame)
+                                scanned += 1
+                                for r in results:
+                                    csv_rows.append({
+                                        'frame': frame_idx,
+                                        'text': r['text'],
+                                        'confidence': f"{r['confidence']:.4f}",
+                                        'status': r['status'],
+                                        'alert': r['alert'],
+                                        'bbox': r['bbox'],
+                                    })
+                                if results and sample_annotated is None:
+                                    sample_annotated = detector.draw_results(frame, results)
+                            frame_idx += 1
+                            if total_frames > 0:
+                                progress.progress(min(frame_idx / total_frames, 1.0))
+                        cap.release()
+
+                    with col2:
+                        st.subheader("✨ Video Scan Results")
+                        st.caption(f"Scanned {scanned} of {frame_idx} frames (every {frame_step}th frame).")
+                        if sample_annotated is not None:
+                            st.image(cv2.cvtColor(sample_annotated, cv2.COLOR_BGR2RGB), caption="First frame with plate detections")
+                        if csv_rows:
+                            st.write(f"Found **{len(csv_rows)}** plate detection(s).")
+                            st.dataframe(csv_rows, use_container_width=True)
+                            st.download_button(
+                                "📥 Download Detections CSV",
+                                data=rows_to_csv(csv_rows),
+                                file_name="anpr_video_detections.csv",
+                                mime="text/csv",
+                            )
+                        else:
+                            st.info("No plates detected in sampled frames. Try lowering confidence or frame step.")
+                except Exception as e:
+                    st.error(f"Error: {e}")
+                finally:
+                    if temp_video is not None:
+                        temp_video.unlink(missing_ok=True)
 
 else:
     st.info("👆 Please upload an image or video file")

@@ -517,8 +517,8 @@ class VehicleCounter:
             
             # Write lines
             for j, line in enumerate(lines_of_text):
-                # Make the header color match the line color
-                current_color = color if j == 0 else text_color
+                # Use readable bright text for header on dark overlay
+                current_color = (255, 220, 100) if (j == 0 and i == 0) else (color if j == 0 else text_color)
                 cv2.putText(annotated, line, (text_x + 10, start_text_y + (j * line_height)), 
                            font, font_scale, current_color, font_thick)
 

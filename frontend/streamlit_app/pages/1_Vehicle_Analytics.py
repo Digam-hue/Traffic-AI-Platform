@@ -192,6 +192,7 @@ import cv2
 import numpy as np
 from pathlib import Path
 import sys
+import csv
 import tempfile
 import time
 import shutil
@@ -273,13 +274,12 @@ enable_tracking = st.sidebar.checkbox("Enable Tracking", value=True)
 # 4. Speed Settings
 st.sidebar.subheader("🚀 Speed Settings")
 enable_speed = st.sidebar.checkbox("Enable Speed Estimation", value=True)
-fps = 30
-pixels_per_meter = 50.0
+pixels_per_meter = 20.0
 speed_limit = 50
 if enable_speed:
-    fps = st.sidebar.number_input("Video FPS", 1, 120, 30)
     pixels_per_meter = st.sidebar.number_input("Pixels per Meter", 1.0, 500.0, 20.0, 1.0)
     speed_limit = st.sidebar.number_input("Speed Limit (km/h)", 10, 200, 50, 5)
+    st.sidebar.caption("Speeds are uncalibrated estimates unless PPM matches your camera perspective.")
 
 # --- MAIN PAGE LAYOUT ---
 col1, col2 = st.columns([2, 1])
@@ -289,6 +289,8 @@ if "processing_complete" not in st.session_state:
     st.session_state.processing_complete = False
     st.session_state.output_video = None
     st.session_state.output_csv = None
+    st.session_state.output_counts_csv = None
+    st.session_state.video_fps = None
     st.session_state.final_counts = {}
 
 with col1:
@@ -332,6 +334,10 @@ with col1:
                     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
                     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
                     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                    fps = cap.get(cv2.CAP_PROP_FPS)
+                    if not fps or fps <= 0 or np.isnan(fps):
+                        fps = 30.0
+                        st.warning("Could not read video FPS; defaulting to 30.0 FPS.")
                     
                     # 4. Setup Speed
                     speed_est = None
@@ -352,6 +358,7 @@ with col1:
                     progress_bar = st.progress(0)
                     status_text = st.empty()
                     frame_count = 0
+                    stats_update_interval = 10
                     full_counts = counter.get_counts()
                     
                     # Placeholder for live stats
@@ -386,27 +393,29 @@ with col1:
                         if total_frames > 0:
                             progress_bar.progress(min(frame_count / total_frames, 1.0))
                         
-                        # LIVE STATS UPDATE
-                        with stats_placeholder.container():
-                            st.subheader("📊 Live Statistics")
-                            
-                            # Line 1 Stats
-                            st.markdown("### ⬅️ Line 1 (Left)")
-                            c1 = full_counts.get('Line 1 (Left)', {})
-                            cols = st.columns(4)
-                            cols[0].metric("🚗 Car", c1.get('car', 0))
-                            cols[1].metric("🚌 Bus", c1.get('bus', 0))
-                            cols[2].metric("🚛 Truck", c1.get('truck', 0))
-                            cols[3].metric("🏍️ Bike", c1.get('motorcycle', 0))
-                            
-                            # Line 2 Stats
-                            st.markdown("### ➡️ Line 2 (Right)")
-                            c2 = full_counts.get('Line 2 (Right)', {})
-                            cols2 = st.columns(4)
-                            cols2[0].metric("🚗 Car", c2.get('car', 0))
-                            cols2[1].metric("🚌 Bus", c2.get('bus', 0))
-                            cols2[2].metric("🚛 Truck", c2.get('truck', 0))
-                            cols2[3].metric("🏍️ Bike", c2.get('motorcycle', 0))
+                        # Update live stats every N frames instead of every frame
+                        if frame_count % stats_update_interval == 0 or (total_frames > 0 and frame_count == total_frames):
+                            with stats_placeholder.container():
+                                st.subheader("📊 Live Statistics")
+                                st.caption(f"Frame {frame_count}" + (f" / {total_frames}" if total_frames > 0 else "") + f" • {fps:.2f} FPS")
+                                
+                                # Line 1 Stats
+                                st.markdown("### ⬅️ Line 1 (Left)")
+                                c1 = full_counts.get('Line 1 (Left)', {})
+                                cols = st.columns(4)
+                                cols[0].metric("🚗 Car", c1.get('car', 0))
+                                cols[1].metric("🚌 Bus", c1.get('bus', 0))
+                                cols[2].metric("🚛 Truck", c1.get('truck', 0))
+                                cols[3].metric("🏍️ Bike", c1.get('motorcycle', 0))
+                                
+                                # Line 2 Stats
+                                st.markdown("### ➡️ Line 2 (Right)")
+                                c2 = full_counts.get('Line 2 (Right)', {})
+                                cols2 = st.columns(4)
+                                cols2[0].metric("🚗 Car", c2.get('car', 0))
+                                cols2[1].metric("🚌 Bus", c2.get('bus', 0))
+                                cols2[2].metric("🚛 Truck", c2.get('truck', 0))
+                                cols2[3].metric("🏍️ Bike", c2.get('motorcycle', 0))
 
                     # Cleanup
                     cap.release()
@@ -422,18 +431,38 @@ with col1:
                     output_path = transcode_to_h264(output_path)
                     status_text.empty()
                     
-                    # Generate CSV
+                    # Generate violations CSV
                     csv_path = output_path.with_suffix('.csv')
                     if enable_speed:
                         speed_est.export_violations_csv(str(csv_path))
+
+                    # Generate vehicle count summary CSV
+                    counts_csv_path = output_path.with_name(f"{output_path.stem}_counts.csv")
+                    with open(counts_csv_path, 'w', newline='') as f:
+                        fieldnames = ['line_name', 'car', 'bus', 'truck', 'motorcycle', 'up', 'down', 'total']
+                        writer = csv.DictWriter(f, fieldnames=fieldnames)
+                        writer.writeheader()
+                        for line_name, counts in full_counts.items():
+                            writer.writerow({
+                                'line_name': line_name,
+                                'car': counts.get('car', 0),
+                                'bus': counts.get('bus', 0),
+                                'truck': counts.get('truck', 0),
+                                'motorcycle': counts.get('motorcycle', 0),
+                                'up': counts.get('up', 0),
+                                'down': counts.get('down', 0),
+                                'total': counts.get('total', 0),
+                            })
 
                     # SAVE STATE (Fix for disappearing buttons)
                     st.session_state.processing_complete = True
                     st.session_state.output_video = str(output_path)
                     st.session_state.output_csv = str(csv_path)
+                    st.session_state.output_counts_csv = str(counts_csv_path)
+                    st.session_state.video_fps = fps
                     st.session_state.final_counts = full_counts
                     
-                    st.success(f"✅ Processing Complete! ({frame_count} frames)")
+                    st.success(f"✅ Processing Complete! ({frame_count} frames @ {fps:.2f} FPS)")
             except Exception as e:
                 st.error(f"Processing failed: {e}")
             finally:
@@ -448,15 +477,20 @@ with col1:
         # Display Final Video
         st.video(st.session_state.output_video)
         
-        c1, c2 = st.columns(2)
+        c1, c2, c3 = st.columns(3)
         with c1:
             with open(st.session_state.output_video, 'rb') as f:
-                st.download_button("🎥 Download Video", f, file_name="traffic_analysis.mp4")
+                st.download_button("🎥 Download Video", f, file_name="traffic_analysis.mp4", mime="video/mp4")
         
         with c2:
-            if Path(st.session_state.output_csv).exists():
+            if st.session_state.output_csv and Path(st.session_state.output_csv).exists():
                 with open(st.session_state.output_csv, 'rb') as f:
-                    st.download_button("📊 Download Report", f, file_name="traffic_data.csv")
+                    st.download_button("⚠️ Speed Violations CSV", f, file_name="speed_violations.csv", mime="text/csv")
+
+        with c3:
+            if st.session_state.get("output_counts_csv") and Path(st.session_state.output_counts_csv).exists():
+                with open(st.session_state.output_counts_csv, 'rb') as f:
+                    st.download_button("📊 Count Summary CSV", f, file_name="vehicle_counts.csv", mime="text/csv")
 
 # --- STATIC STATS (Show final results if processing done) ---
 if st.session_state.processing_complete:

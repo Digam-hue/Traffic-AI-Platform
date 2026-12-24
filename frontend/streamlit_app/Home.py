@@ -135,22 +135,37 @@ with col6:
 
 st.markdown("---")
 
-# Quick stats (placeholder)
-st.header("📈 System Overview")
+# Quick stats (real status from workspace)
+st.header("📈 System Status")
+
+project_root = Path(__file__).resolve().parents[2]
+outputs_dir = project_root / "outputs"
+model_path = project_root / "ml_models" / "yolov8n.pt"
+processed_videos = len(list(outputs_dir.glob("*.mp4"))) if outputs_dir.exists() else 0
+processed_csvs = len(list(outputs_dir.glob("*.csv"))) if outputs_dir.exists() else 0
+try:
+    import torch
+    compute_device = "CUDA GPU" if torch.cuda.is_available() else "CPU"
+except Exception:
+    compute_device = "Unknown"
 
 metric_col1, metric_col2, metric_col3, metric_col4 = st.columns(4)
 
 with metric_col1:
-    st.metric("Total Vehicles Processed", "0", "0 today")
+    st.metric("Processed Videos (outputs/)", str(processed_videos))
 
 with metric_col2:
-    st.metric("Active Cameras", "0", "0 online")
+    st.metric("CSV Reports (outputs/)", str(processed_csvs))
 
 with metric_col3:
-    st.metric("Violations Detected", "0", "0 pending")
+    if model_path.exists() and model_path.stat().st_size > 0:
+        size_mb = model_path.stat().st_size / (1024 * 1024)
+        st.metric("YOLOv8n Weights", f"Ready ({size_mb:.1f} MB)")
+    else:
+        st.metric("YOLOv8n Weights", "Missing")
 
 with metric_col4:
-    st.metric("System Uptime", "0%", "0 hours")
+    st.metric("Compute Device", compute_device)
 
 st.markdown("---")
 

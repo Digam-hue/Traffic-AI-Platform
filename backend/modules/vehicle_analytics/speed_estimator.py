@@ -245,9 +245,9 @@ class SpeedEstimator:
                     color = (0, 255, 0)  # Green for compliant
                     label = f"{speed:.1f} km/h"
                 
-                # Draw speed label
-                cv2.putText(annotated, label, (x1, y1 - 10),
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+                # Draw speed label above detector class label
+                cv2.putText(annotated, label, (x1, max(18, y1 - 30)),
+                           cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
         
         return annotated
     
